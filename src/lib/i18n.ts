@@ -22,7 +22,10 @@ const en = {
   "signup.signedUp": "Signed up",
   "signup.notYou": "Not you?",
   "closed.title": "Sign-ups are closed",
-  "closed.body": "Turns are being confirmed now. Ask your King or R4 if you still need a turn.",
+  "closed.body": "Turns are being confirmed now. If you still need a turn, message Luffy or Ice Queen in game.",
+  "closed.lookupTitle": "Already signed up? Open your entry",
+  "closed.open": "Open my entry",
+  "closed.notFound": "This game ID hasn't signed up.",
 
   "final.title": "Your entry is final",
   "final.body":
@@ -146,7 +149,10 @@ const id: Dictionary = {
   "signup.signedUp": "Terdaftar",
   "signup.notYou": "Bukan Anda?",
   "closed.title": "Pendaftaran ditutup",
-  "closed.body": "Giliran sedang dikonfirmasi. Tanyakan King atau R4 jika Anda masih butuh giliran.",
+  "closed.body": "Giliran sedang dikonfirmasi. Jika Anda masih butuh giliran, kirim pesan ke Luffy atau Ice Queen di game.",
+  "closed.lookupTitle": "Sudah mendaftar? Buka entri Anda",
+  "closed.open": "Buka entri saya",
+  "closed.notFound": "ID game ini belum mendaftar.",
 
   "final.title": "Data Anda sudah final",
   "final.body":
@@ -268,7 +274,10 @@ const zh: Dictionary = {
   "signup.signedUp": "已报名",
   "signup.notYou": "不是你？",
   "closed.title": "报名已截止",
-  "closed.body": "正在确认轮次。如仍需要轮次，请联系国王或 R4。",
+  "closed.body": "正在确认轮次。如仍需要轮次，请在游戏中私信 Luffy 或 Ice Queen。",
+  "closed.lookupTitle": "已报名？查看你的报名",
+  "closed.open": "查看我的报名",
+  "closed.notFound": "这个游戏 ID 还没有报名。",
 
   "final.title": "你的报名已确定",
   "final.body": "报名后无法修改。如有错误，请联系你的国王或 R4，只有管理员可以修改。",
@@ -388,7 +397,10 @@ const fr: Dictionary = {
   "signup.signedUp": "Inscrit",
   "signup.notYou": "Ce n'est pas vous ?",
   "closed.title": "Les inscriptions sont fermées",
-  "closed.body": "Les tours sont en cours de confirmation. Demandez à votre roi ou à un R4 si vous avez encore besoin d'un tour.",
+  "closed.body": "Les tours sont en cours de confirmation. Si vous avez encore besoin d'un tour, écrivez à Luffy ou Ice Queen dans le jeu.",
+  "closed.lookupTitle": "Déjà inscrit ? Ouvrez votre inscription",
+  "closed.open": "Ouvrir mon inscription",
+  "closed.notFound": "Cet ID de jeu n'est pas inscrit.",
 
   "final.title": "Votre inscription est définitive",
   "final.body":
@@ -510,7 +522,10 @@ const tr: Dictionary = {
   "signup.signedUp": "Kayıtlı",
   "signup.notYou": "Siz değil misiniz?",
   "closed.title": "Kayıtlar kapandı",
-  "closed.body": "Sıralar şu anda onaylanıyor. Hâlâ sıraya ihtiyacınız varsa Kralınıza veya R4'e sorun.",
+  "closed.body": "Sıralar şu anda onaylanıyor. Hâlâ sıraya ihtiyacınız varsa oyunda Luffy veya Ice Queen'e mesaj atın.",
+  "closed.lookupTitle": "Zaten kayıtlı mısınız? Kaydınızı açın",
+  "closed.open": "Kaydımı aç",
+  "closed.notFound": "Bu oyun kimliği kayıt olmamış.",
 
   "final.title": "Kaydınız kesinleşti",
   "final.body":
@@ -631,7 +646,10 @@ const de: Dictionary = {
   "signup.signedUp": "Angemeldet",
   "signup.notYou": "Nicht du?",
   "closed.title": "Anmeldung geschlossen",
-  "closed.body": "Die Termine werden gerade bestätigt. Frag deinen König oder R4, wenn du noch einen Termin brauchst.",
+  "closed.body": "Die Termine werden gerade bestätigt. Wenn du noch einen Termin brauchst, schreib Luffy oder Ice Queen im Spiel.",
+  "closed.lookupTitle": "Schon angemeldet? Öffne deinen Eintrag",
+  "closed.open": "Meinen Eintrag öffnen",
+  "closed.notFound": "Diese Spiel-ID ist nicht angemeldet.",
 
   "final.title": "Deine Anmeldung ist endgültig",
   "final.body":
@@ -753,7 +771,10 @@ const es: Dictionary = {
   "signup.signedUp": "Inscrito",
   "signup.notYou": "¿No eres tú?",
   "closed.title": "Inscripciones cerradas",
-  "closed.body": "Se están confirmando los turnos. Pregunta a tu rey o a un R4 si aún necesitas un turno.",
+  "closed.body": "Se están confirmando los turnos. Si aún necesitas un turno, escribe a Luffy o Ice Queen en el juego.",
+  "closed.lookupTitle": "¿Ya te inscribiste? Abre tu registro",
+  "closed.open": "Abrir mi registro",
+  "closed.notFound": "Este ID de juego no está inscrito.",
 
   "final.title": "Tu inscripción es definitiva",
   "final.body":
@@ -874,7 +895,10 @@ const ar: Dictionary = {
   "signup.signedUp": "تم التسجيل",
   "signup.notYou": "لست أنت؟",
   "closed.title": "التسجيل مغلق",
-  "closed.body": "يجري الآن تأكيد الأدوار. اسأل الملك أو R4 إذا كنت لا تزال بحاجة إلى دور.",
+  "closed.body": "يجري الآن تأكيد الأدوار. إذا كنت لا تزال بحاجة إلى دور، راسل Luffy أو Ice Queen في اللعبة.",
+  "closed.lookupTitle": "سجّلت من قبل؟ افتح تسجيلك",
+  "closed.open": "افتح تسجيلي",
+  "closed.notFound": "معرّف اللعبة هذا غير مسجّل.",
 
   "final.title": "تسجيلك نهائي",
   "final.body":
@@ -995,7 +1019,10 @@ const uk: Dictionary = {
   "signup.signedUp": "Зареєстровано",
   "signup.notYou": "Це не ви?",
   "closed.title": "Реєстрацію закрито",
-  "closed.body": "Зараз черги підтверджуються. Якщо вам ще потрібна черга, зверніться до короля або R4.",
+  "closed.body": "Зараз черги підтверджуються. Якщо вам ще потрібна черга, напишіть Luffy або Ice Queen у грі.",
+  "closed.lookupTitle": "Уже зареєструвалися? Відкрийте свій запис",
+  "closed.open": "Відкрити мій запис",
+  "closed.notFound": "Цей ігровий ID не зареєстрований.",
 
   "final.title": "Ваша заявка остаточна",
   "final.body":
@@ -1116,7 +1143,10 @@ const ru: Dictionary = {
   "signup.signedUp": "Зарегистрирован",
   "signup.notYou": "Это не вы?",
   "closed.title": "Регистрация закрыта",
-  "closed.body": "Сейчас очереди подтверждаются. Если вам ещё нужна очередь, обратитесь к королю или R4.",
+  "closed.body": "Сейчас очереди подтверждаются. Если вам ещё нужна очередь, напишите Luffy или Ice Queen в игре.",
+  "closed.lookupTitle": "Уже зарегистрировались? Откройте свою запись",
+  "closed.open": "Открыть мою запись",
+  "closed.notFound": "Этот игровой ID не зарегистрирован.",
 
   "final.title": "Ваша заявка окончательная",
   "final.body":

@@ -66,9 +66,7 @@ export function KvkSignup() {
       ) : settings.signupsOpen ? (
         <SignupForm onSignedUp={setGameId} />
       ) : (
-        <Notice icon={Lock} title={t("closed.title")}>
-          {t("closed.body")}
-        </Notice>
+        <ClosedArea onFound={setGameId} />
       )}
     </>
   );
@@ -108,6 +106,60 @@ function PlayerArea({ gameId, entry, onSwitch }: { gameId: string; entry: Entry;
       </Notice>
       <EntrySummary entry={entry} />
     </>
+  );
+}
+
+// Sign-ups closed: no new entries, but players who already signed up can still open theirs.
+function ClosedArea({ onFound }: { onFound: (gameId: string) => void }) {
+  const convex = useConvex();
+  const { t } = useLanguage();
+  const [raw, setRaw] = useState("");
+  const [busy, setBusy] = useState(false);
+  // The ID that was checked and has no entry (typing a different ID hides the message).
+  const [missing, setMissing] = useState<string | null>(null);
+  const id = raw.trim();
+
+  const open = async (gameId: string) => {
+    if (!/^\d{3,15}$/.test(gameId)) return void toast.error(t("lookup.badId"));
+    setBusy(true);
+    try {
+      if (await convex.query(api.kvk.players.get, { gameId })) onFound(gameId);
+      else setMissing(gameId);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      className="flex flex-col gap-6"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        void open(id);
+      }}
+    >
+      <Notice icon={Lock} title={t("closed.title")}>
+        {t("closed.body")}
+      </Notice>
+      <IdCheck
+        title={t("closed.lookupTitle")}
+        value={raw}
+        onChange={setRaw}
+        onPick={(picked) => {
+          setRaw(picked);
+          void open(picked);
+        }}
+        result={null}
+        message={missing === id ? t("closed.notFound") : null}
+        checking={busy}
+      />
+      <Button type="submit" className="h-12 self-start px-8 text-base" disabled={busy}>
+        {busy ? t("lookup.checking") : t("closed.open")}
+        <Search data-icon="inline-end" />
+      </Button>
+    </form>
   );
 }
 
@@ -483,12 +535,16 @@ type LookupResult = {
 // The game ID field. Typing a name instead searches our alliances' members, so players who
 // don't know their ID can tap their name.
 function IdCheck({
+  title,
   value,
   onChange,
   onPick,
   result,
+  message,
   checking,
 }: {
+  title?: string;
+  message?: string | null;
   value: string;
   onChange: (value: string) => void;
   onPick: (gameId: string) => void;
@@ -500,7 +556,8 @@ function IdCheck({
   const isName = text.length >= 2 && !/^\d+$/.test(text);
   const matches = useQuery(api.kvk.lookup.searchMembers, isName ? { query: text } : "skip");
   const problem =
-    result && result.status !== "ok"
+    message ??
+    (result && result.status !== "ok"
       ? {
           not_found: t("lookup.notFound"),
           wrong_kingdom: t("lookup.wrongKingdom", { kid: result.kid ?? "?", ours: KINGDOM_ID }),
@@ -508,7 +565,7 @@ function IdCheck({
           pending: t("lookup.pending"),
           error: t("lookup.error"),
         }[result.status]
-      : null;
+      : null);
   return (
     <Card>
       <CardHeader>
@@ -516,7 +573,7 @@ function IdCheck({
           <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
             1
           </span>
-          {t("details.title")}
+          {title ?? t("details.title")}
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
