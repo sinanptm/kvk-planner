@@ -67,6 +67,9 @@ export default defineSchema({
     eventName: v.string(),
     // False once the admin closes sign-ups (players can no longer submit). Missing means open.
     submissionsOpen: v.optional(v.boolean()),
+    // When sign-ups close by themselves (ms since epoch, UTC), and the scheduled job that closes them.
+    closesAt: v.optional(v.number()),
+    closeJob: v.optional(v.id("_scheduled_functions")),
     schedulePublished: v.boolean(),
     // Day 1 of KvK prep as "YYYY-MM-DD" (UTC). Day 2 and Day 4 follow from it.
     startDate: v.optional(v.string()),

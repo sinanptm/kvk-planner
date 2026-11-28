@@ -2,7 +2,7 @@
 
 import { api } from "@convex/_generated/api";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
-import { ArrowLeft, ArrowRight, CalendarClock, CircleAlert, CircleCheck, Lock, LogOut, Search, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, CircleAlert, CircleCheck, Clock, Lock, LogOut, Search, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
@@ -46,13 +46,25 @@ import { Label } from "@/components/ui/label";
 import { useDayDate } from "./day-date";
 import { DayCard, EMPTY_ENTRY, SPEEDUP_FIELDS, useEntryForm, type Entry } from "./entry-form";
 
+// When sign-ups close, in UTC, in the player's language ("Sun 30 Nov, 18:00").
+const closeTime = (ms: number, lang: string) =>
+  new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang === "ar" ? "ar-u-nu-latn" : lang, {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(ms);
+
 export function KvkSignup() {
   const settings = useQuery(api.kvk.schedule.settings);
   // The game ID this browser signed up with (or looked up), so the entry and turn show on return visits.
   const [gameId, setGameId] = useStoredString("kvk:gameId");
   const entry = useQuery(api.kvk.players.get, gameId ? { gameId } : "skip");
   const loading = gameId === undefined || (!!gameId && entry === undefined);
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
 
   return (
     <>
@@ -64,7 +76,14 @@ export function KvkSignup() {
       {loading || settings === undefined ? null : gameId && entry ? (
         <PlayerArea gameId={gameId} entry={entry} onSwitch={() => setGameId(null)} />
       ) : settings.signupsOpen ? (
-        <SignupForm onSignedUp={setGameId} />
+        <>
+          {settings.closesAt !== null && (
+            <Notice icon={Clock} title={t("closing.title", { time: closeTime(settings.closesAt, lang) })}>
+              {t("closing.body")}
+            </Notice>
+          )}
+          <SignupForm onSignedUp={setGameId} />
+        </>
       ) : (
         <ClosedArea onFound={setGameId} />
       )}

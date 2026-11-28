@@ -26,6 +26,8 @@ const en = {
   "closed.lookupTitle": "Already signed up? Open your entry",
   "closed.open": "Open my entry",
   "closed.notFound": "This game ID hasn't signed up.",
+  "closing.title": "Sign-ups close {time} UTC",
+  "closing.body": "Enter your details before then. After that, only your R4/R5 can add you.",
 
   "final.title": "Your entry is final",
   "final.body": "Entries can't be edited after signing up. If something is wrong, message your R4/R5 — only an admin can change it.",
@@ -152,6 +154,8 @@ const id: Dictionary = {
   "closed.lookupTitle": "Sudah mendaftar? Buka entri Anda",
   "closed.open": "Buka entri saya",
   "closed.notFound": "ID game ini belum mendaftar.",
+  "closing.title": "Pendaftaran ditutup {time} UTC",
+  "closing.body": "Isi data Anda sebelum itu. Setelahnya, hanya R4/R5 Anda yang bisa menambahkan Anda.",
 
   "final.title": "Data Anda sudah final",
   "final.body": "Entri tidak bisa diubah setelah mendaftar. Jika ada yang salah, kirim pesan ke R4/R5 Anda — hanya admin yang bisa mengubahnya.",
@@ -276,6 +280,8 @@ const zh: Dictionary = {
   "closed.lookupTitle": "已报名？查看你的报名",
   "closed.open": "查看我的报名",
   "closed.notFound": "这个游戏 ID 还没有报名。",
+  "closing.title": "报名将于 {time} UTC 截止",
+  "closing.body": "请在此之前提交。截止后只有你的 R4/R5 可以添加你。",
 
   "final.title": "你的报名已确定",
   "final.body": "报名后无法修改。如有错误，请私信你的 R4/R5，只有管理员可以修改。",
@@ -399,6 +405,8 @@ const fr: Dictionary = {
   "closed.lookupTitle": "Déjà inscrit ? Ouvrez votre inscription",
   "closed.open": "Ouvrir mon inscription",
   "closed.notFound": "Cet ID de jeu n'est pas inscrit.",
+  "closing.title": "Les inscriptions ferment {time} UTC",
+  "closing.body": "Inscrivez-vous avant. Ensuite, seul votre R4/R5 pourra vous ajouter.",
 
   "final.title": "Votre inscription est définitive",
   "final.body": "Une inscription ne peut plus être modifiée. En cas d'erreur, écrivez à votre R4/R5 — seul un admin peut la changer.",
@@ -523,6 +531,8 @@ const tr: Dictionary = {
   "closed.lookupTitle": "Zaten kayıtlı mısınız? Kaydınızı açın",
   "closed.open": "Kaydımı aç",
   "closed.notFound": "Bu oyun kimliği kayıt olmamış.",
+  "closing.title": "Kayıtlar {time} UTC'de kapanıyor",
+  "closing.body": "Bilgilerinizi bundan önce girin. Sonrasında sizi yalnızca R4/R5'iniz ekleyebilir.",
 
   "final.title": "Kaydınız kesinleşti",
   "final.body": "Kayıt olduktan sonra kayıtlar değiştirilemez. Bir sorun varsa R4/R5'inize mesaj atın — yalnızca bir yönetici değiştirebilir.",
@@ -646,6 +656,8 @@ const de: Dictionary = {
   "closed.lookupTitle": "Schon angemeldet? Öffne deinen Eintrag",
   "closed.open": "Meinen Eintrag öffnen",
   "closed.notFound": "Diese Spiel-ID ist nicht angemeldet.",
+  "closing.title": "Anmeldung schließt {time} UTC",
+  "closing.body": "Trag dich vorher ein. Danach kann dich nur dein R4/R5 hinzufügen.",
 
   "final.title": "Deine Anmeldung ist endgültig",
   "final.body": "Einträge können nach der Anmeldung nicht geändert werden. Wenn etwas falsch ist, schreib deinem R4/R5 — nur ein Admin kann es ändern.",
@@ -770,6 +782,8 @@ const es: Dictionary = {
   "closed.lookupTitle": "¿Ya te inscribiste? Abre tu registro",
   "closed.open": "Abrir mi registro",
   "closed.notFound": "Este ID de juego no está inscrito.",
+  "closing.title": "Las inscripciones cierran {time} UTC",
+  "closing.body": "Inscríbete antes. Después, solo tu R4/R5 podrá añadirte.",
 
   "final.title": "Tu inscripción es definitiva",
   "final.body": "Los registros no se pueden editar después de inscribirse. Si algo está mal, escribe a tu R4/R5: solo un admin puede cambiarlo.",
@@ -893,6 +907,8 @@ const ar: Dictionary = {
   "closed.lookupTitle": "سجّلت من قبل؟ افتح تسجيلك",
   "closed.open": "افتح تسجيلي",
   "closed.notFound": "معرّف اللعبة هذا غير مسجّل.",
+  "closing.title": "يُغلق التسجيل {time} UTC",
+  "closing.body": "أدخل بياناتك قبل ذلك. بعدها، فقط R4/R5 الخاص بك يمكنه إضافتك.",
 
   "final.title": "تسجيلك نهائي",
   "final.body": "لا يمكن تعديل التسجيل بعد إرساله. إذا كان هناك خطأ، راسل R4/R5 الخاص بك — المشرف فقط يمكنه تغييره.",
@@ -1016,6 +1032,8 @@ const uk: Dictionary = {
   "closed.lookupTitle": "Уже зареєструвалися? Відкрийте свій запис",
   "closed.open": "Відкрити мій запис",
   "closed.notFound": "Цей ігровий ID не зареєстрований.",
+  "closing.title": "Реєстрація закривається {time} UTC",
+  "closing.body": "Зареєструйтеся до цього часу. Після цього додати вас зможе лише ваш R4/R5.",
 
   "final.title": "Ваша заявка остаточна",
   "final.body": "Після реєстрації запис не можна змінити. Якщо щось не так, напишіть своєму R4/R5 — змінити може лише адмін.",
@@ -1139,6 +1157,8 @@ const ru: Dictionary = {
   "closed.lookupTitle": "Уже зарегистрировались? Откройте свою запись",
   "closed.open": "Открыть мою запись",
   "closed.notFound": "Этот игровой ID не зарегистрирован.",
+  "closing.title": "Регистрация закрывается {time} UTC",
+  "closing.body": "Зарегистрируйтесь до этого времени. После этого добавить вас сможет только ваш R4/R5.",
 
   "final.title": "Ваша заявка окончательная",
   "final.body": "После регистрации запись нельзя изменить. Если что-то не так, напишите своему R4/R5 — изменить может только админ.",

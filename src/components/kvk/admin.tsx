@@ -3,7 +3,7 @@
 import { api } from "@convex/_generated/api";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarCheck, CalendarDays, CircleCheck, Eye, EyeOff, KeyRound, Lock, LockOpen, Send, LogOut, Users, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarDays, CircleCheck, Clock, Eye, EyeOff, KeyRound, Lock, LockOpen, Send, LogOut, X, Users, type LucideIcon } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -249,10 +249,11 @@ function SignupsBanner({ password, data }: { password: string; data: Dashboard }
   return (
     <div
       className={cn(
-        "flex h-full flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-center",
+        "flex h-full flex-col gap-3 rounded-xl border p-4",
         open ? "border-success/40 bg-success/10" : "border-destructive/40 bg-destructive/10",
       )}
     >
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
       <div className="flex flex-1 items-center gap-3">
         <span
           className={cn(
@@ -285,6 +286,83 @@ function SignupsBanner({ password, data }: { password: string; data: Dashboard }
           <LockOpen data-icon="inline-start" />
           Reopen
         </Button>
+      )}
+    </div>
+      {open && <CloseTimer password={password} closesAt={data.settings.closesAt} />}
+    </div>
+  );
+}
+
+// "2026-11-30T18:00" (as typed in a datetime-local box) read as UTC, in ms.
+const fromUtcInput = (value: string) => Date.parse(`${value}:00Z`);
+const utcLabel = (ms: number) =>
+  new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(ms) + " UTC";
+
+// Plan when sign-ups close by themselves. The time is typed and shown in UTC.
+function CloseTimer({ password, closesAt }: { password: string; closesAt: number | null }) {
+  const setCloseTime = useMutation(api.kvk.admin.setCloseTime);
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const save = async (next: number | null) => {
+    setBusy(true);
+    try {
+      await setCloseTime({ password, closesAt: next });
+      toast.success(next === null ? "Automatic close removed." : `Sign-ups will close ${utcLabel(next)}.`);
+      setValue("");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2 border-t border-success/20 pt-3">
+      {closesAt !== null ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Clock className="size-4 shrink-0 text-warning" />
+          <p className="flex-1 text-sm">
+            Closes automatically <span className="font-mono font-semibold">{utcLabel(closesAt)}</span>
+          </p>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => save(null)}>
+            <X data-icon="inline-start" />
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            if (value) void save(fromUtcInput(value));
+          }}
+        >
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <Label htmlFor="close-at" className="text-xs text-muted-foreground">
+              Close automatically at (UTC)
+            </Label>
+            <Input
+              id="close-at"
+              type="datetime-local"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              className="h-9 font-mono [color-scheme:dark]"
+            />
+          </div>
+          <Button type="submit" variant="outline" className="h-9" disabled={busy || !value}>
+            <Clock data-icon="inline-start" />
+            Set
+          </Button>
+        </form>
       )}
     </div>
   );

@@ -1,5 +1,7 @@
 import { ConvexError, v } from "convex/values";
-import { mutation, query } from "../_generated/server";
+import { internal } from "../_generated/api";
+import type { Doc } from "../_generated/dataModel";
+import { internalMutation, mutation, query, type MutationCtx } from "../_generated/server";
 import { dayValidator } from "../schema";
 import {
   cleanEntry,
@@ -61,10 +63,46 @@ export const updateSettings = mutation({
     if (startDate !== undefined && !isDateString(startDate)) throw new ConvexError("Pick a valid date.");
     await ctx.db.patch("settings", row._id, {
       ...(schedulePublished !== undefined && { schedulePublished }),
-      ...(signupsOpen !== undefined && { submissionsOpen: signupsOpen }),
+      // Opening or closing by hand replaces any planned close time.
+      ...(signupsOpen !== undefined && { submissionsOpen: signupsOpen, ...(await cancelClose(ctx, row)) }),
       ...(startDate !== undefined && { startDate }),
       ...(name !== undefined && { eventName: name }),
     });
+  },
+});
+
+// Cancels the planned automatic close, if any. Returns the fields to clear on the settings row.
+async function cancelClose(ctx: MutationCtx, row: Doc<"settings">) {
+  if (row.closeJob) {
+    const job = await ctx.db.system.get("_scheduled_functions", row.closeJob);
+    if (job?.state.kind === "pending") await ctx.scheduler.cancel(row.closeJob);
+  }
+  return { closesAt: undefined, closeJob: undefined };
+}
+
+// Plans when sign-ups close by themselves (closesAt in ms, UTC), or removes the plan (null).
+export const setCloseTime = mutation({
+  args: { password: v.string(), closesAt: v.union(v.number(), v.null()) },
+  handler: async (ctx, { password, closesAt }) => {
+    requireAdmin(password);
+    const row = await settingsRow(ctx);
+    const cleared = await cancelClose(ctx, row);
+    if (closesAt === null) return void (await ctx.db.patch("settings", row._id, cleared));
+    if (row.submissionsOpen === false) throw new ConvexError("Sign-ups are already closed. Reopen them first.");
+    if (!Number.isFinite(closesAt) || closesAt <= Date.now()) throw new ConvexError("Pick a time in the future.");
+    const closeJob = await ctx.scheduler.runAt(closesAt, internal.kvk.admin.closeSignups, { closesAt });
+    await ctx.db.patch("settings", row._id, { closesAt, closeJob });
+  },
+});
+
+// Runs at the planned time. Does nothing if the plan was changed since.
+export const closeSignups = internalMutation({
+  args: { closesAt: v.number() },
+  handler: async (ctx, { closesAt }) => {
+    const row = await ctx.db.query("settings").first();
+    if (!row || row.closesAt !== closesAt) return null;
+    await ctx.db.patch("settings", row._id, { submissionsOpen: false, closesAt: undefined, closeJob: undefined });
+    return null;
   },
 });
 

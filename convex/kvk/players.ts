@@ -27,7 +27,9 @@ export const save = mutation({
   args: { gameId: v.string(), ...entryValidator.omit("name", "alliance", "tcLevel").fields },
   handler: async (ctx, { gameId: rawGameId, ...args }) => {
     // Admins close sign-ups before confirming turns; admins can still add players by hand.
-    if (!(await readSettings(ctx)).signupsOpen)
+    // closesAt also counts here, in case the scheduled close runs a moment late.
+    const settings = await readSettings(ctx);
+    if (!settings.signupsOpen || (settings.closesAt !== null && Date.now() >= settings.closesAt))
       throw new ConvexError("Sign-ups are closed. Message your R4/R5 if you still need a turn.");
     const gameId = cleanLookupId(rawGameId);
     const lookup = await ctx.db
