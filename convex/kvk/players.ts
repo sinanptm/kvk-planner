@@ -26,6 +26,9 @@ export const get = query({
 export const save = mutation({
   args: { gameId: v.string(), ...entryValidator.omit("name", "alliance", "tcLevel").fields },
   handler: async (ctx, { gameId: rawGameId, ...args }) => {
+    // Admins close sign-ups before confirming turns; admins can still add players by hand.
+    if (!(await readSettings(ctx)).signupsOpen)
+      throw new ConvexError("Sign-ups are closed. Ask your King or R4 if you still need a turn.");
     const gameId = cleanLookupId(rawGameId);
     const lookup = await ctx.db
       .query("playerLookups")

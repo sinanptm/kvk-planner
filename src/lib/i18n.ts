@@ -21,6 +21,8 @@ const en = {
   "signup.desc": "Enter your speedups and the times you can play. You can only submit once.",
   "signup.signedUp": "Signed up",
   "signup.notYou": "Not you?",
+  "closed.title": "Sign-ups are closed",
+  "closed.body": "Turns are being confirmed now. Ask your King or R4 if you still need a turn.",
 
   "final.title": "Your entry is final",
   "final.body":
@@ -143,6 +145,8 @@ const id: Dictionary = {
   "signup.desc": "Masukkan percepatan dan waktu Anda bisa bermain. Anda hanya bisa mengirim sekali.",
   "signup.signedUp": "Terdaftar",
   "signup.notYou": "Bukan Anda?",
+  "closed.title": "Pendaftaran ditutup",
+  "closed.body": "Giliran sedang dikonfirmasi. Tanyakan King atau R4 jika Anda masih butuh giliran.",
 
   "final.title": "Data Anda sudah final",
   "final.body":
@@ -263,6 +267,8 @@ const zh: Dictionary = {
   "signup.desc": "填写你的加速和可以在线的时间。只能提交一次。",
   "signup.signedUp": "已报名",
   "signup.notYou": "不是你？",
+  "closed.title": "报名已截止",
+  "closed.body": "正在确认轮次。如仍需要轮次，请联系国王或 R4。",
 
   "final.title": "你的报名已确定",
   "final.body": "报名后无法修改。如有错误，请联系你的国王或 R4，只有管理员可以修改。",
@@ -381,6 +387,8 @@ const fr: Dictionary = {
   "signup.desc": "Indiquez vos accélérations et les heures où vous pouvez jouer. Vous ne pouvez envoyer qu'une seule fois.",
   "signup.signedUp": "Inscrit",
   "signup.notYou": "Ce n'est pas vous ?",
+  "closed.title": "Les inscriptions sont fermées",
+  "closed.body": "Les tours sont en cours de confirmation. Demandez à votre roi ou à un R4 si vous avez encore besoin d'un tour.",
 
   "final.title": "Votre inscription est définitive",
   "final.body":
@@ -501,6 +509,8 @@ const tr: Dictionary = {
   "signup.desc": "Hızlandırmalarınızı ve oynayabileceğiniz saatleri girin. Yalnızca bir kez gönderebilirsiniz.",
   "signup.signedUp": "Kayıtlı",
   "signup.notYou": "Siz değil misiniz?",
+  "closed.title": "Kayıtlar kapandı",
+  "closed.body": "Sıralar şu anda onaylanıyor. Hâlâ sıraya ihtiyacınız varsa Kralınıza veya R4'e sorun.",
 
   "final.title": "Kaydınız kesinleşti",
   "final.body":
@@ -620,6 +630,8 @@ const de: Dictionary = {
   "signup.desc": "Trage deine Beschleunigungen und die Zeiten ein, zu denen du spielen kannst. Du kannst nur einmal absenden.",
   "signup.signedUp": "Angemeldet",
   "signup.notYou": "Nicht du?",
+  "closed.title": "Anmeldung geschlossen",
+  "closed.body": "Die Termine werden gerade bestätigt. Frag deinen König oder R4, wenn du noch einen Termin brauchst.",
 
   "final.title": "Deine Anmeldung ist endgültig",
   "final.body":
@@ -740,6 +752,8 @@ const es: Dictionary = {
   "signup.desc": "Introduce tus aceleradores y las horas en que puedes jugar. Solo puedes enviarlo una vez.",
   "signup.signedUp": "Inscrito",
   "signup.notYou": "¿No eres tú?",
+  "closed.title": "Inscripciones cerradas",
+  "closed.body": "Se están confirmando los turnos. Pregunta a tu rey o a un R4 si aún necesitas un turno.",
 
   "final.title": "Tu inscripción es definitiva",
   "final.body":
@@ -859,6 +873,8 @@ const ar: Dictionary = {
   "signup.desc": "أدخل تسريعاتك والأوقات التي يمكنك اللعب فيها. يمكنك الإرسال مرة واحدة فقط.",
   "signup.signedUp": "تم التسجيل",
   "signup.notYou": "لست أنت؟",
+  "closed.title": "التسجيل مغلق",
+  "closed.body": "يجري الآن تأكيد الأدوار. اسأل الملك أو R4 إذا كنت لا تزال بحاجة إلى دور.",
 
   "final.title": "تسجيلك نهائي",
   "final.body":
@@ -978,6 +994,8 @@ const uk: Dictionary = {
   "signup.desc": "Вкажіть свої прискорення та час, коли можете грати. Надіслати можна лише один раз.",
   "signup.signedUp": "Зареєстровано",
   "signup.notYou": "Це не ви?",
+  "closed.title": "Реєстрацію закрито",
+  "closed.body": "Зараз черги підтверджуються. Якщо вам ще потрібна черга, зверніться до короля або R4.",
 
   "final.title": "Ваша заявка остаточна",
   "final.body":
@@ -1097,6 +1115,8 @@ const ru: Dictionary = {
   "signup.desc": "Укажите свои ускорения и время, когда можете играть. Отправить можно только один раз.",
   "signup.signedUp": "Зарегистрирован",
   "signup.notYou": "Это не вы?",
+  "closed.title": "Регистрация закрыта",
+  "closed.body": "Сейчас очереди подтверждаются. Если вам ещё нужна очередь, обратитесь к королю или R4.",
 
   "final.title": "Ваша заявка окончательная",
   "final.body":

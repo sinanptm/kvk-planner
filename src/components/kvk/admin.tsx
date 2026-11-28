@@ -3,7 +3,7 @@
 import { api } from "@convex/_generated/api";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarCheck, CalendarDays, CircleCheck, Eye, EyeOff, KeyRound, Send, LogOut, Users, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarDays, CircleCheck, Eye, EyeOff, KeyRound, Lock, LockOpen, Send, LogOut, Users, type LucideIcon } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import { errorMessage, useStoredString } from "@/lib/client";
 import { DAYS, DAY_KEYS, SLOTS, dayDate } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
 import { AdminDay } from "./admin-day";
+import { ConfirmButton } from "./confirm-button";
 import { AdminMissing } from "./admin-missing";
 import { AdminPlayers } from "./admin-players";
 
@@ -137,15 +138,12 @@ function AdminDashboard({ password, onLogout }: { password: string; onLogout: ()
           </p>
         </div>
       )}
-      {/* Phones stack these; wide screens put status, dates and numbers in one row. */}
-      <div className="grid gap-3 xl:grid-cols-12">
-      <div className="xl:col-span-3">
+      {/* Phones stack these; wide screens put the three controls in one row and the numbers below. */}
+      <div className="grid gap-3 xl:grid-cols-3">
+        <SignupsBanner password={password} data={data} />
         <PublishBanner password={password} data={data} />
-      </div>
-      <div className="xl:col-span-3">
         <EventDates password={password} data={data} />
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 xl:col-span-6">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 xl:col-span-3">
         <Stat icon={Users} label="Players signed up" shortLabel="Players" value={data.players.length} />
         {DAY_KEYS.map((day) => {
           const filled = data.turns.filter((t) => t.day === day).length;
@@ -226,6 +224,69 @@ function Stat({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+// Says whether players can still sign up, with the button that opens or closes sign-ups.
+// Closing stops new player sign-ups only; admins can still add and edit players.
+function SignupsBanner({ password, data }: { password: string; data: Dashboard }) {
+  const update = useMutation(api.kvk.admin.updateSettings);
+  const [busy, setBusy] = useState(false);
+  const open = data.settings.signupsOpen;
+
+  const setOpen = async (signupsOpen: boolean) => {
+    setBusy(true);
+    try {
+      await update({ password, signupsOpen });
+      toast.success(signupsOpen ? "Sign-ups are open again." : "Sign-ups closed.");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className={cn(
+        "flex h-full flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-center",
+        open ? "border-success/40 bg-success/10" : "border-destructive/40 bg-destructive/10",
+      )}
+    >
+      <div className="flex flex-1 items-center gap-3">
+        <span
+          className={cn(
+            "flex size-10 shrink-0 items-center justify-center rounded-full",
+            open ? "bg-success/20 text-success" : "bg-destructive/20 text-destructive",
+          )}
+        >
+          {open ? <LockOpen className="size-5" /> : <Lock className="size-5" />}
+        </span>
+        <div>
+          <p className="font-semibold">{open ? "Sign-ups are open" : "Sign-ups are closed"}</p>
+          <p className="text-sm text-muted-foreground">
+            {open ? "Players can still send entries." : "No new entries. You can still add players here."}
+          </p>
+        </div>
+      </div>
+      {open ? (
+        <ConfirmButton
+          title="Close sign-ups?"
+          description="Players won't be able to sign up anymore. You can open sign-ups again at any time."
+          actionLabel="Close sign-ups"
+          className="h-11 shrink-0 px-5"
+          onConfirm={() => setOpen(false)}
+        >
+          <Lock data-icon="inline-start" />
+          Close sign-ups
+        </ConfirmButton>
+      ) : (
+        <Button variant="outline" className="h-11 shrink-0 px-5" disabled={busy} onClick={() => setOpen(true)}>
+          <LockOpen data-icon="inline-start" />
+          Reopen
+        </Button>
+      )}
+    </div>
   );
 }
 

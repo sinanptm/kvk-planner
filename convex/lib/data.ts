@@ -12,13 +12,13 @@ export const DEFAULT_SETTINGS = {
   schedulePublished: false,
 };
 
-export type Settings = typeof DEFAULT_SETTINGS & { startDate: string | null };
+export type Settings = typeof DEFAULT_SETTINGS & { startDate: string | null; signupsOpen: boolean };
 
 export async function readSettings(ctx: QueryCtx): Promise<Settings> {
   const row = await ctx.db.query("settings").first();
-  if (!row) return { ...DEFAULT_SETTINGS, startDate: null };
-  const { eventName, schedulePublished, startDate } = row;
-  return { eventName, schedulePublished, startDate: startDate ?? null };
+  if (!row) return { ...DEFAULT_SETTINGS, startDate: null, signupsOpen: true };
+  const { eventName, schedulePublished, startDate, submissionsOpen } = row;
+  return { eventName, schedulePublished, startDate: startDate ?? null, signupsOpen: submissionsOpen !== false };
 }
 
 // A real calendar date written as YYYY-MM-DD.

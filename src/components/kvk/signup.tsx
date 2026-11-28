@@ -61,10 +61,14 @@ export function KvkSignup() {
         title={t("signup.title")}
         description={t("signup.desc")}
       />
-      {loading ? null : gameId && entry ? (
+      {loading || settings === undefined ? null : gameId && entry ? (
         <PlayerArea gameId={gameId} entry={entry} onSwitch={() => setGameId(null)} />
-      ) : (
+      ) : settings.signupsOpen ? (
         <SignupForm onSignedUp={setGameId} />
+      ) : (
+        <Notice icon={Lock} title={t("closed.title")}>
+          {t("closed.body")}
+        </Notice>
       )}
     </>
   );

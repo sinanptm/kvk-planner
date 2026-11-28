@@ -65,7 +65,7 @@ export default defineSchema({
   // Single row.
   settings: defineTable({
     eventName: v.string(),
-    // No longer used: sign-ups are always open. Kept optional so rows written before the removal stay valid.
+    // False once the admin closes sign-ups (players can no longer submit). Missing means open.
     submissionsOpen: v.optional(v.boolean()),
     schedulePublished: v.boolean(),
     // Day 1 of KvK prep as "YYYY-MM-DD" (UTC). Day 2 and Day 4 follow from it.
