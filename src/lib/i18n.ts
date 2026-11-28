@@ -28,8 +28,7 @@ const en = {
   "closed.notFound": "This game ID hasn't signed up.",
 
   "final.title": "Your entry is final",
-  "final.body":
-    "Entries can't be edited after signing up. If something is wrong, ask your King or R4 — only an admin can change it.",
+  "final.body": "Entries can't be edited after signing up. If something is wrong, message your R4/R5 — only an admin can change it.",
   "final.line": "Final — you can't edit after signing up.",
 
   "entry.title": "Your entry",
@@ -103,7 +102,7 @@ const en = {
   "review.title": "Review your entry",
   "review.desc": "Signing up as {name} · ID {id}. Go back to fix anything now — you can't after you submit.",
   "confirm.title": "Submit your entry? This is final.",
-  "confirm.desc": "You won't be able to edit it afterwards. Only an admin (your King or R4) can change it.",
+  "confirm.desc": "You won't be able to edit it afterwards. Only an admin (your R4/R5) can change it.",
   "confirm.back": "Go back and check",
   "confirm.submit": "Submit — final",
   "action.signUp": "Sign up",
@@ -155,8 +154,7 @@ const id: Dictionary = {
   "closed.notFound": "ID game ini belum mendaftar.",
 
   "final.title": "Data Anda sudah final",
-  "final.body":
-    "Data tidak bisa diubah setelah mendaftar. Jika ada yang salah, hubungi King atau R4 Anda — hanya admin yang bisa mengubahnya.",
+  "final.body": "Entri tidak bisa diubah setelah mendaftar. Jika ada yang salah, kirim pesan ke R4/R5 Anda — hanya admin yang bisa mengubahnya.",
   "final.line": "Final — Anda tidak bisa mengubah setelah mendaftar.",
 
   "entry.title": "Data Anda",
@@ -231,7 +229,7 @@ const id: Dictionary = {
   "review.desc":
     "Mendaftar sebagai {name} · ID {id}. Kembali untuk memperbaiki sekarang — tidak bisa setelah dikirim.",
   "confirm.title": "Kirim data Anda? Ini final.",
-  "confirm.desc": "Anda tidak bisa mengubahnya setelah ini. Hanya admin (King atau R4 Anda) yang bisa mengubahnya.",
+  "confirm.desc": "Anda tidak bisa mengubahnya setelah ini. Hanya admin (R4/R5 Anda) yang bisa mengubahnya.",
   "confirm.back": "Kembali dan periksa",
   "confirm.submit": "Kirim — final",
   "action.signUp": "Daftar",
@@ -280,7 +278,7 @@ const zh: Dictionary = {
   "closed.notFound": "这个游戏 ID 还没有报名。",
 
   "final.title": "你的报名已确定",
-  "final.body": "报名后无法修改。如有错误，请联系你的国王或 R4，只有管理员可以修改。",
+  "final.body": "报名后无法修改。如有错误，请私信你的 R4/R5，只有管理员可以修改。",
   "final.line": "最终提交，报名后无法修改。",
 
   "entry.title": "你的报名",
@@ -354,7 +352,7 @@ const zh: Dictionary = {
   "review.title": "确认你的报名",
   "review.desc": "以 {name} · ID {id} 报名。现在可以返回修改，提交后无法修改。",
   "confirm.title": "提交报名？此操作为最终提交。",
-  "confirm.desc": "提交后无法修改。只有管理员（你的国王或 R4）可以修改。",
+  "confirm.desc": "提交后无法修改。只有管理员（你的 R4/R5）可以修改。",
   "confirm.back": "返回检查",
   "confirm.submit": "提交（最终）",
   "action.signUp": "报名",
@@ -403,8 +401,7 @@ const fr: Dictionary = {
   "closed.notFound": "Cet ID de jeu n'est pas inscrit.",
 
   "final.title": "Votre inscription est définitive",
-  "final.body":
-    "Les inscriptions ne peuvent pas être modifiées. En cas d'erreur, contactez votre Roi ou un R4 — seul un admin peut la modifier.",
+  "final.body": "Une inscription ne peut plus être modifiée. En cas d'erreur, écrivez à votre R4/R5 — seul un admin peut la changer.",
   "final.line": "Définitif — impossible de modifier après l'inscription.",
 
   "entry.title": "Votre inscription",
@@ -479,7 +476,7 @@ const fr: Dictionary = {
   "review.desc":
     "Inscription de {name} · ID {id}. Revenez en arrière pour corriger maintenant — impossible après l'envoi.",
   "confirm.title": "Envoyer votre inscription ? C'est définitif.",
-  "confirm.desc": "Vous ne pourrez plus la modifier. Seul un admin (votre Roi ou un R4) peut la changer.",
+  "confirm.desc": "Vous ne pourrez plus la modifier. Seul un admin (votre R4/R5) peut la changer.",
   "confirm.back": "Revenir vérifier",
   "confirm.submit": "Envoyer — définitif",
   "action.signUp": "S'inscrire",
@@ -528,8 +525,7 @@ const tr: Dictionary = {
   "closed.notFound": "Bu oyun kimliği kayıt olmamış.",
 
   "final.title": "Kaydınız kesinleşti",
-  "final.body":
-    "Kayıtlar gönderildikten sonra düzenlenemez. Bir hata varsa Kralınıza veya R4'e yazın — yalnızca yönetici değiştirebilir.",
+  "final.body": "Kayıt olduktan sonra kayıtlar değiştirilemez. Bir sorun varsa R4/R5'inize mesaj atın — yalnızca bir yönetici değiştirebilir.",
   "final.line": "Kesin — kayıttan sonra düzenleyemezsiniz.",
 
   "entry.title": "Kaydınız",
@@ -603,7 +599,7 @@ const tr: Dictionary = {
   "review.title": "Kaydınızı kontrol edin",
   "review.desc": "{name} · ID {id} olarak kayıt oluyorsunuz. Şimdi geri dönüp düzeltin — gönderdikten sonra olmaz.",
   "confirm.title": "Kaydınız gönderilsin mi? Bu kesindir.",
-  "confirm.desc": "Sonradan düzenleyemezsiniz. Yalnızca yönetici (Kralınız veya R4) değiştirebilir.",
+  "confirm.desc": "Sonradan düzenleyemezsiniz. Yalnızca yönetici (R4/R5'iniz) değiştirebilir.",
   "confirm.back": "Geri dön ve kontrol et",
   "confirm.submit": "Gönder — kesin",
   "action.signUp": "Kayıt ol",
@@ -652,8 +648,7 @@ const de: Dictionary = {
   "closed.notFound": "Diese Spiel-ID ist nicht angemeldet.",
 
   "final.title": "Deine Anmeldung ist endgültig",
-  "final.body":
-    "Anmeldungen können danach nicht mehr geändert werden. Wenn etwas falsch ist, wende dich an deinen König oder R4 — nur ein Admin kann es ändern.",
+  "final.body": "Einträge können nach der Anmeldung nicht geändert werden. Wenn etwas falsch ist, schreib deinem R4/R5 — nur ein Admin kann es ändern.",
   "final.line": "Endgültig — nach der Anmeldung nicht mehr änderbar.",
 
   "entry.title": "Deine Anmeldung",
@@ -728,7 +723,7 @@ const de: Dictionary = {
   "review.desc":
     "Anmeldung als {name} · ID {id}. Geh jetzt zurück, um etwas zu korrigieren — nach dem Absenden geht das nicht mehr.",
   "confirm.title": "Anmeldung absenden? Das ist endgültig.",
-  "confirm.desc": "Du kannst sie danach nicht mehr ändern. Nur ein Admin (dein König oder R4) kann das.",
+  "confirm.desc": "Du kannst sie danach nicht mehr ändern. Nur ein Admin (dein R4/R5) kann das.",
   "confirm.back": "Zurück und prüfen",
   "confirm.submit": "Absenden — endgültig",
   "action.signUp": "Anmelden",
@@ -777,8 +772,7 @@ const es: Dictionary = {
   "closed.notFound": "Este ID de juego no está inscrito.",
 
   "final.title": "Tu inscripción es definitiva",
-  "final.body":
-    "No se puede editar después de inscribirte. Si algo está mal, pídeselo a tu Rey o R4: solo un admin puede cambiarlo.",
+  "final.body": "Los registros no se pueden editar después de inscribirse. Si algo está mal, escribe a tu R4/R5: solo un admin puede cambiarlo.",
   "final.line": "Definitivo: no podrás editar después de inscribirte.",
 
   "entry.title": "Tu inscripción",
@@ -852,7 +846,7 @@ const es: Dictionary = {
   "review.title": "Revisa tu inscripción",
   "review.desc": "Te inscribes como {name} · ID {id}. Vuelve atrás para corregir algo ahora: no podrás después de enviarlo.",
   "confirm.title": "¿Enviar tu inscripción? Es definitiva.",
-  "confirm.desc": "No podrás editarla después. Solo un admin (tu Rey o R4) puede cambiarla.",
+  "confirm.desc": "No podrás editarla después. Solo un admin (tu R4/R5) puede cambiarla.",
   "confirm.back": "Volver y revisar",
   "confirm.submit": "Enviar: definitivo",
   "action.signUp": "Inscribirse",
@@ -901,8 +895,7 @@ const ar: Dictionary = {
   "closed.notFound": "معرّف اللعبة هذا غير مسجّل.",
 
   "final.title": "تسجيلك نهائي",
-  "final.body":
-    "لا يمكن تعديل التسجيل بعد إرساله. إذا كان هناك خطأ، اطلب من الملك أو R4 — المشرف فقط يمكنه تغييره.",
+  "final.body": "لا يمكن تعديل التسجيل بعد إرساله. إذا كان هناك خطأ، راسل R4/R5 الخاص بك — المشرف فقط يمكنه تغييره.",
   "final.line": "نهائي — لا يمكنك التعديل بعد التسجيل.",
 
   "entry.title": "تسجيلك",
@@ -976,7 +969,7 @@ const ar: Dictionary = {
   "review.title": "راجع تسجيلك",
   "review.desc": "تسجّل باسم {name} · المعرّف {id}. ارجع لتصحيح أي شيء الآن — لن تتمكن بعد الإرسال.",
   "confirm.title": "إرسال تسجيلك؟ هذا نهائي.",
-  "confirm.desc": "لن تتمكن من تعديله بعد ذلك. فقط المشرف (الملك أو R4) يمكنه تغييره.",
+  "confirm.desc": "لن تتمكن من تعديله بعد ذلك. فقط المشرف (R4/R5) يمكنه تغييره.",
   "confirm.back": "ارجع وتحقق",
   "confirm.submit": "إرسال — نهائي",
   "action.signUp": "سجّل",
@@ -1025,8 +1018,7 @@ const uk: Dictionary = {
   "closed.notFound": "Цей ігровий ID не зареєстрований.",
 
   "final.title": "Ваша заявка остаточна",
-  "final.body":
-    "Після реєстрації заявку не можна змінити. Якщо щось не так, зверніться до Короля або R4 — змінити її може лише адмін.",
+  "final.body": "Після реєстрації запис не можна змінити. Якщо щось не так, напишіть своєму R4/R5 — змінити може лише адмін.",
   "final.line": "Остаточно — після реєстрації змінити не можна.",
 
   "entry.title": "Ваша заявка",
@@ -1100,7 +1092,7 @@ const uk: Dictionary = {
   "review.title": "Перевірте заявку",
   "review.desc": "Ви реєструєтеся як {name} · ID {id}. Поверніться й виправте зараз — після надсилання не вийде.",
   "confirm.title": "Надіслати заявку? Це остаточно.",
-  "confirm.desc": "Потім змінити її не вийде. Змінити може лише адмін (ваш Король або R4).",
+  "confirm.desc": "Потім змінити її не вийде. Змінити може лише адмін (ваш R4/R5).",
   "confirm.back": "Повернутися й перевірити",
   "confirm.submit": "Надіслати — остаточно",
   "action.signUp": "Зареєструватися",
@@ -1149,8 +1141,7 @@ const ru: Dictionary = {
   "closed.notFound": "Этот игровой ID не зарегистрирован.",
 
   "final.title": "Ваша заявка окончательная",
-  "final.body":
-    "После регистрации заявку нельзя изменить. Если что-то не так, обратитесь к Королю или R4 — изменить её может только админ.",
+  "final.body": "После регистрации запись нельзя изменить. Если что-то не так, напишите своему R4/R5 — изменить может только админ.",
   "final.line": "Окончательно — после регистрации изменить нельзя.",
 
   "entry.title": "Ваша заявка",
@@ -1224,7 +1215,7 @@ const ru: Dictionary = {
   "review.title": "Проверьте заявку",
   "review.desc": "Вы регистрируетесь как {name} · ID {id}. Вернитесь и исправьте сейчас — после отправки не получится.",
   "confirm.title": "Отправить заявку? Это окончательно.",
-  "confirm.desc": "Потом изменить её не получится. Изменить может только админ (ваш Король или R4).",
+  "confirm.desc": "Потом изменить её не получится. Изменить может только админ (ваш R4/R5).",
   "confirm.back": "Вернуться и проверить",
   "confirm.submit": "Отправить — окончательно",
   "action.signUp": "Зарегистрироваться",

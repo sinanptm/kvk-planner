@@ -55,7 +55,7 @@ export const save = mutation({
       .withIndex("by_gameId", (q) => q.eq("gameId", gameId))
       .unique();
     if (existing)
-      throw new ConvexError("This game ID is already signed up. Entries can't be edited — ask your King or R4.");
+      throw new ConvexError("This game ID is already signed up. Entries can't be edited — message your R4/R5.");
 
     await ctx.db.insert("players", { gameId, ...entry });
     return null;
