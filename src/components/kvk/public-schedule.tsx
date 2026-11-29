@@ -2,6 +2,7 @@
 
 import { api } from "@convex/_generated/api";
 import { useQuery } from "convex/react";
+import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { CalendarX2, Search } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
@@ -40,6 +41,11 @@ export function PublicSchedule() {
   const myTurns = useQuery(api.kvk.players.myTurns, gameId ? { gameId } : "skip");
   const [search, setSearch] = useState("");
   const [filledOnly, setFilledOnly] = useState(false);
+  // The open day lives in the URL (?day=d2), so reloads, links and the back button keep it.
+  const [day, setDay] = useQueryState(
+    "day",
+    parseAsStringLiteral(DAY_KEYS).withDefault("d1").withOptions({ history: "push" }),
+  );
   const today = useToday();
   const { t } = useLanguage();
   const dateOf = useDayDate();
@@ -85,7 +91,7 @@ export function PublicSchedule() {
             </div>
           </div>
           {/* One day at a time, laid out like the admin grid: four quarters of the day, a tile per turn. */}
-          <Tabs defaultValue="d1">
+          <Tabs value={day} onValueChange={(value) => void setDay(value as (typeof DAY_KEYS)[number])}>
             <TabsList className="w-full group-data-horizontal/tabs:h-10 lg:w-auto lg:self-start">
               {DAY_KEYS.map((day) => (
                 <TabsTrigger key={day} value={day} className="flex-1 lg:flex-none lg:px-6">
