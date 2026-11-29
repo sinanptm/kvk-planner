@@ -2,7 +2,7 @@
 
 import { api } from "@convex/_generated/api";
 import { useMutation } from "convex/react";
-import { ArrowRight, Ban, Check, ChevronDown, Info, Lock, LockOpen, Search, Sparkles, Trash2, Undo2, UserCheck, Users } from "lucide-react";
+import { ArrowRight, Ban, Check, ChevronDown, Copy, Info, Lock, LockOpen, Search, Sparkles, Trash2, Undo2, UserCheck, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -28,7 +28,7 @@ import {
   SelectSeparator,
   SelectTrigger,
 } from "@/components/ui/select";
-import { errorMessage } from "@/lib/client";
+import { copyText, errorMessage } from "@/lib/client";
 import {
   DAYS,
   ALLIANCES,
@@ -430,7 +430,7 @@ export function AdminDay({ password, day, data }: { password: string; day: DayKe
                                 : "border-dashed",
                           )}
                         >
-                          <div className={cn("flex items-baseline gap-1.5", turn && "pr-7")}>
+                          <div className={cn("flex items-baseline gap-1.5", turn && "pr-14")}>
                             <span className="font-mono text-sm font-semibold">{slotUtc(slot)}</span>
                             {today && (
                               <span className="text-[11px] text-muted-foreground">{formatSlotLocal(slot, today)}</span>
@@ -455,6 +455,19 @@ export function AdminDay({ password, day, data }: { password: string; day: DayKe
                           {optionGroups(slot)}
                         </SelectContent>
                       </Select>
+                      {turn && (
+                        // Copies the game ID, to paste into the game when giving the appointment.
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="absolute top-1.5 right-8 size-6"
+                          aria-label={`Copy game ID of ${nameOf(turn.gameId) ?? turn.gameId}`}
+                          title={`Copy ID ${turn.gameId}`}
+                          onClick={() => copyText(turn.gameId, `ID ${turn.gameId} copied (${nameOf(turn.gameId) ?? "unknown"})`)}
+                        >
+                          <Copy className="size-3.5 text-muted-foreground" />
+                        </Button>
+                      )}
                       {turn && (
                         <Button
                           variant={turn.locked ? "default" : "ghost"}
