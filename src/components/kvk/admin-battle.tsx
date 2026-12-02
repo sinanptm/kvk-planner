@@ -590,12 +590,6 @@ function PlayerTile({
         <span className="flex w-full items-center gap-1.5 text-[11px]">
           <span className="font-mono text-muted-foreground">#{number}</span>
           <AllianceTag alliance={p.alliance} className="h-4 px-1 text-[10px]" />
-          {/* Town Center stops at 30; Truegold levels come on top of it. */}
-          {p.tcLevel > 30 && (
-            <span className="rounded bg-white/10 px-1 text-[10px] leading-4 font-semibold whitespace-nowrap text-muted-foreground">
-              TC 30
-            </span>
-          )}
           {p.tcLevel > 0 && (
             <span className={cn("rounded px-1 text-[10px] leading-4 font-semibold whitespace-nowrap", levelColor(p.tcLevel))}>
               {tcLabelFull(p.tcLevel)}
