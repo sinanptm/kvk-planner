@@ -42,25 +42,31 @@ export function swapPlayers<T extends Seated>(teams: T[], a: string, b: string) 
   );
 }
 
-// Strongest free player first, each to the weakest team that still has a seat, so teams stay even.
+// Best players first by Mystic Trial score, power breaking ties. Players without a score come last.
+export const byStrength = (a: { mystic: number; power: number }, b: { mystic: number; power: number }) =>
+  b.mystic - a.mystic || b.power - a.power;
+
+// Best free player first, each to the team with the fewest players (then the weakest one), so teams stay even.
 export function fillTeams<T extends Seated>(
   teams: T[],
-  players: { gameId: string; power: number; locked: boolean }[],
+  players: { gameId: string; mystic: number; power: number; locked: boolean }[],
 ) {
-  const power = new Map(players.map((p) => [p.gameId, p.power]));
+  const byId = new Map(players.map((p) => [p.gameId, p]));
+  const total = (t: T, key: "mystic" | "power") => t.members.reduce((sum, m) => sum + (byId.get(m)?.[key] ?? 0), 0);
   const taken = new Set(teams.flatMap((t) => t.members));
-  const totals = new Map(teams.map((t) => [t._id, t.members.reduce((sum, m) => sum + (power.get(m) ?? 0), 0)]));
   const next = teams.map((t) => ({ ...t, members: [...t.members] }));
-  const free = players
-    .filter((p) => !taken.has(p.gameId) && !p.locked)
-    .sort((a, b) => b.power - a.power);
+  const free = players.filter((p) => !taken.has(p.gameId) && !p.locked).sort(byStrength);
   let added = 0;
   for (const p of free) {
     const open = next.filter((t) => t.members.length < t.seats);
     if (open.length === 0) break;
-    const weakest = open.reduce((a, b) => (totals.get(b._id)! < totals.get(a._id)! ? b : a));
-    weakest.members.push(p.gameId);
-    totals.set(weakest._id, totals.get(weakest._id)! + p.power);
+    open.sort(
+      (a, b) =>
+        a.members.length - b.members.length ||
+        total(a, "mystic") - total(b, "mystic") ||
+        total(a, "power") - total(b, "power"),
+    );
+    open[0].members.push(p.gameId);
     added++;
   }
   return { teams: next, added };

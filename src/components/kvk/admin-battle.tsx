@@ -2,12 +2,12 @@
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { DEFAULT_SEATS, MAX_SEATS, MAX_TEAM_NAME } from "@convex/lib/battle";
+import { DEFAULT_SEATS, MAX_SEATS, MAX_TEAM_NAME, fillTeams, movePlayers, swapPlayers } from "@convex/lib/battle";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Castle, ClipboardCopy, Crown, Lock, Plus, RefreshCw, Search, Shield, Swords, TowerControl, Trash2, Wand2, X } from "lucide-react";
+import { Castle, ClipboardCopy, Crown, Lock, Plus, RefreshCw, Search, Shield, Sparkles, Swords, TowerControl, Trash2, Wand2, X } from "lucide-react";
 import { parseAsArrayOf, parseAsStringLiteral, useQueryState } from "nuqs";
-import { useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,19 +23,21 @@ type Team = Board["teams"][number];
 type Player = Board["players"][number];
 type TeamId = Id<"battleTeams">;
 
-// Everything the board can change. Kept apart from the board so it can be shown with any data.
+// The members of each team that has unsaved moves.
+type Draft = Record<TeamId, string[]>;
+
+// Everything the board saves. Kept apart from the board so it can be shown with any data.
 export type BattleActions = {
   addTeam: (name: string) => Promise<unknown>;
   updateTeam: (teamId: TeamId, fields: { name?: string; seats?: number }) => Promise<unknown>;
   deleteTeam: (teamId: TeamId) => Promise<unknown>;
-  move: (gameIds: string[], teamId: TeamId | null) => Promise<{ skipped: number }>;
-  swap: (a: string, b: string) => Promise<unknown>;
-  makeLeader: (teamId: TeamId, gameId: string) => Promise<unknown>;
+  saveLayout: (draft: Draft) => Promise<unknown>;
   setLocked: (gameId: string, locked: boolean) => Promise<unknown>;
-  autoFill: (alliances: string[]) => Promise<{ added: number }>;
-  clearPlayers: () => Promise<unknown>;
   refresh: () => Promise<{ failed: string[] }>;
 };
+
+// Moves show at once and are saved together after this pause, so moving someone around costs one save.
+const SAVE_DELAY_MS = 2000;
 
 const TEAM_IDEAS = ["Castle team", "Turret 1", "Turret 2", "Turret 3", "Turret 4", "Counter rally"];
 
@@ -62,20 +64,19 @@ const levelColor = (level: number) =>
 const formatPower = (n: number) => {
   if (n <= 0) return "—";
   const m = n / 1_000_000;
+  if (m >= 1000) return `${(m / 1000).toFixed(2)}B`;
   return m >= 100 ? `${Math.round(m)}M` : `${m.toFixed(1)}M`;
 };
+
+const formatMystic = (n: number) => (n > 0 ? n.toLocaleString("en-US") : "—");
 
 export function AdminBattle({ password, onLogout }: { password: string; onLogout: () => void }) {
   const data = useQuery(api.kvk.battle.board, { password });
   const addTeam = useMutation(api.kvk.battle.addTeam);
   const updateTeam = useMutation(api.kvk.battle.updateTeam);
   const deleteTeam = useMutation(api.kvk.battle.deleteTeam);
-  const move = useMutation(api.kvk.battle.move);
-  const swap = useMutation(api.kvk.battle.swap);
-  const makeLeader = useMutation(api.kvk.battle.makeLeader);
   const setLocked = useMutation(api.kvk.battle.setLocked);
-  const autoFill = useMutation(api.kvk.battle.autoFill);
-  const clearPlayers = useMutation(api.kvk.battle.clearPlayers);
+  const saveLayout = useMutation(api.kvk.battle.saveLayout);
   const refresh = useAction(api.kvk.lookup.refreshRosters);
 
   if (data === null) return <PasswordExpired onLogout={onLogout} />;
@@ -87,21 +88,94 @@ export function AdminBattle({ password, onLogout }: { password: string; onLogout
         addTeam: (name) => addTeam({ password, name }),
         updateTeam: (teamId, fields) => updateTeam({ password, teamId, ...fields }),
         deleteTeam: (teamId) => deleteTeam({ password, teamId }),
-        move: (gameIds, teamId) => move({ password, gameIds, teamId }),
-        swap: (a, b) => swap({ password, a, b }),
-        makeLeader: (teamId, gameId) => makeLeader({ password, teamId, gameId }),
+        saveLayout: (draft) =>
+          saveLayout({
+            password,
+            teams: Object.entries(draft).map(([teamId, members]) => ({ teamId: teamId as TeamId, members })),
+          }),
         setLocked: (gameId, locked) => setLocked({ password, gameId, locked }),
-        autoFill: (alliances) => autoFill({ password, alliances }),
-        clearPlayers: () => clearPlayers({ password }),
         refresh: () => refresh({ password }),
       }}
     />
   );
 }
 
+// The teams as shown: what is saved plus the moves not saved yet. Moves that end up back where they
+// started are never saved.
+function useLayoutDraft(saved: Team[], saveLayout: BattleActions["saveLayout"]) {
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const pending = useRef<Draft | null>(null);
+  const saving = useRef<Draft | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const flush = async () => {
+    clearTimeout(timer.current);
+    const next = pending.current;
+    if (!next || next === saving.current) return;
+    saving.current = next;
+    try {
+      await saveLayout(next);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      if (saving.current === next) saving.current = null;
+      // Keep showing moves made while this was being saved; they have their own timer.
+      if (pending.current === next) {
+        pending.current = null;
+        setDraft(null);
+      }
+    }
+  };
+
+  const apply = (next: Team[]) => {
+    const changed: Draft = {};
+    for (const t of next) {
+      const before = saved.find((x) => x._id === t._id);
+      // A team being saved right now counts as changed even if it is back to how it was.
+      if (!before || before.members.join() !== t.members.join() || saving.current?.[t._id]) changed[t._id] = t.members;
+    }
+    const value = Object.keys(changed).length ? changed : null;
+    pending.current = value;
+    setDraft(value);
+    clearTimeout(timer.current);
+    if (value) timer.current = setTimeout(() => void flush(), SAVE_DELAY_MS);
+  };
+
+  // Don't lose moves when the page is left before the pause is over.
+  const latestFlush = useRef(flush);
+  useEffect(() => {
+    latestFlush.current = flush;
+  });
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") void latestFlush.current();
+    };
+    const onLeave = (e: BeforeUnloadEvent) => {
+      if (!pending.current) return;
+      void latestFlush.current();
+      e.preventDefault();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("beforeunload", onLeave);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("beforeunload", onLeave);
+      void latestFlush.current();
+    };
+  }, []);
+
+  let teams = saved;
+  if (draft) {
+    const placed = new Set(Object.values(draft).flat());
+    teams = saved.map((t) => ({ ...t, members: draft[t._id] ?? t.members.filter((m) => !placed.has(m)) }));
+  }
+  return { teams, apply, flush, unsaved: draft !== null };
+}
+
 // One column per team, with everyone who is not in a team on the left.
 export function BattleBoard({ data, actions }: { data: Board; actions: BattleActions }) {
-  const { canEdit, teams, players } = data;
+  const { canEdit, players } = data;
+  const { teams, apply, flush, unsaved } = useLayoutDraft(data.teams, actions.saveLayout);
   const [selected, setSelected] = useState<string[]>([]);
   // The player waiting for a swap partner.
   const [swapping, setSwapping] = useState<string | null>(null);
@@ -115,7 +189,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   const byId = new Map(players.map((p) => [p.gameId, p]));
   // Someone in a team who has since left our alliances.
   const playerOf = (gameId: string): Player =>
-    byId.get(gameId) ?? { gameId, name: `Left (${gameId})`, alliance: "", tcLevel: 0, power: 0, kills: 0, locked: false };
+    byId.get(gameId) ?? { gameId, name: `Left (${gameId})`, alliance: "", tcLevel: 0, mystic: 0, power: 0, kills: 0, locked: false };
   const rank = new Map(players.map((p, i) => [p.gameId, i + 1]));
   const teamOf = new Map(teams.flatMap((t) => t.members.map((m) => [m, t] as const)));
 
@@ -134,22 +208,36 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
     }
   };
 
-  const moveTo = (gameIds: string[], teamId: TeamId | null) =>
-    run(async () => {
-      const { skipped } = await actions.move(gameIds, teamId);
-      setSelected([]);
-      if (skipped) toast.error(`${skipped} ${skipped === 1 ? "player" : "players"} not moved (team full or player locked).`);
-    });
+  const locked = new Set(players.filter((p) => p.locked).map((p) => p.gameId));
 
-  const swapWith = (a: string, b: string) =>
+  const moveTo = (gameIds: string[], teamId: TeamId | null) => {
+    const result = movePlayers(teams, gameIds, teamId, locked);
+    apply(result.teams);
+    setSelected([]);
+    const skipped = result.skipped.length;
+    if (skipped) toast.error(`${skipped} ${skipped === 1 ? "player" : "players"} not moved (team full or player locked).`);
+  };
+
+  const swapWith = (a: string, b: string) => {
+    setSwapping(null);
+    setSelected([]);
+    if (a === b) return;
+    if (locked.has(a) || locked.has(b)) return void toast.error("Unlock both players before swapping them.");
+    apply(swapPlayers(teams, a, b));
+  };
+
+  const makeLeader = (team: Team, gameId: string) =>
+    apply(teams.map((t) => (t._id === team._id ? { ...t, members: [gameId, ...t.members.filter((m) => m !== gameId)] } : t)));
+
+  // Saves waiting moves first, so the change starts from what is on screen.
+  const runAfterSave = (fn: () => Promise<unknown>) =>
     run(async () => {
-      setSwapping(null);
-      setSelected([]);
-      if (a !== b) await actions.swap(a, b);
+      await flush();
+      await fn();
     });
 
   const tap = (gameId: string) => {
-    if (swapping) return void swapWith(swapping, gameId);
+    if (swapping) return swapWith(swapping, gameId);
     setSelected((s) => (s.includes(gameId) ? s.filter((x) => x !== gameId) : [...s, gameId]));
   };
 
@@ -174,7 +262,8 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
       active={selected.includes(p.gameId) || swapping === p.gameId}
       draggable={canEdit}
       onTap={() => tap(p.gameId)}
-      drop={swapOnDrop ? dropOn((from) => void swapWith(from, p.gameId)) : undefined}
+      onRemove={canEdit && swapOnDrop && !p.locked ? () => moveTo([p.gameId], null) : undefined}
+      drop={swapOnDrop ? dropOn((from) => swapWith(from, p.gameId)) : undefined}
     />
   );
 
@@ -190,7 +279,9 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
         <p className={cn("text-sm", swapping ? "font-semibold text-warning" : "text-muted-foreground")}>
           {swapping
             ? `Swapping ${playerOf(swapping).name}. Tap the other player.`
-            : "Tap a player for options, or drag to move and swap."}
+            : unsaved
+              ? "Saving your moves…"
+              : "Tap a player for options, or drag to move and swap. Sorted by Mystic Trial score."}
         </p>
         {canEdit && (
           <div className="flex flex-wrap gap-2">
@@ -207,7 +298,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                 run(async () => {
                   const { failed } = await actions.refresh();
                   if (failed.length) toast.error(`Couldn't update ${failed.join(", ")}. Try again in a minute.`);
-                  else toast.success("Alliance member lists updated.");
+                  else toast.success("Member lists updated. Mystic Trial scores follow over about 10 minutes.");
                 })
               }
             >
@@ -220,20 +311,25 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
               actionLabel="Clear players"
               variant="outline"
               className="h-10"
-              onConfirm={() => run(actions.clearPlayers)}
+              onConfirm={() => apply(teams.map((t) => ({ ...t, members: t.members.filter((m) => locked.has(m)) })))}
             >
               Clear players
             </ConfirmButton>
             <Button
               className="h-10"
               disabled={busy || teams.length === 0}
-              onClick={() =>
-                run(async () => {
-                  const { added } = await actions.autoFill(alliances);
-                  if (added) toast.success(`Placed ${added} ${added === 1 ? "player" : "players"}.`);
-                  else toast.error("Nobody to place, or no empty seats.");
-                })
-              }
+              onClick={() => {
+                // Players outside the chosen alliances keep their seats but aren't added.
+                const { teams: filled, added } = fillTeams(
+                  teams,
+                  players.map((p) =>
+                    alliances.length === 0 || (alliances as string[]).includes(p.alliance) ? p : { ...p, locked: true },
+                  ),
+                );
+                if (!added) return void toast.error("Nobody to place, or no empty seats.");
+                apply(filled);
+                toast.success(`Placed ${added} ${added === 1 ? "player" : "players"}.`);
+              }}
             >
               <Wand2 data-icon="inline-start" />
               Auto-fill
@@ -266,7 +362,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
       <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <section
           className="flex flex-col gap-2.5 rounded-xl border bg-card p-3 lg:sticky lg:top-20"
-          {...dropOn((gameId) => void moveTo([gameId], null))}
+          {...dropOn((gameId) => moveTo([gameId], null))}
         >
           <div className="flex items-baseline justify-between">
             <h3 className="text-sm font-semibold">Not in a team</h3>
@@ -289,7 +385,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
         </section>
 
         <div className="flex min-w-0 flex-col gap-2">
-          {canEdit && <AddTeam taken={teams.map((t) => t.name)} onAdd={(name) => run(() => actions.addTeam(name))} />}
+          {canEdit && <AddTeam taken={teams.map((t) => t.name)} onAdd={(name) => runAfterSave(() => actions.addTeam(name))} />}
           {teams.length === 0 && (
             <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">
               No teams yet.{canEdit && " Add the first one above."}
@@ -303,7 +399,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                 <section
                   key={t._id}
                   className="flex w-72 shrink-0 flex-col gap-2 rounded-xl border bg-card p-2"
-                  {...dropOn((gameId) => void moveTo([gameId], t._id))}
+                  {...dropOn((gameId) => moveTo([gameId], t._id))}
                 >
                   <div className="flex flex-col gap-2 border-b p-1 pb-2.5">
                     <div className="flex items-center gap-2.5">
@@ -323,14 +419,15 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                             const input = e.currentTarget;
                             const name = input.value.trim();
                             if (!name) input.value = t.name;
-                            else if (name !== t.name) void run(() => actions.updateTeam(t._id, { name }));
+                            else if (name !== t.name) void runAfterSave(() => actions.updateTeam(t._id, { name }));
                           }}
                         />
                         <p className="px-1 text-xs text-muted-foreground">
-                          <span className="font-semibold text-foreground">{t.members.length}</span> of {t.seats} players ·{" "}
-                          <span className="font-semibold text-foreground">
-                            {formatPower(t.members.reduce((sum, m) => sum + playerOf(m).power, 0))}
-                          </span>
+                          <span className="font-semibold text-foreground">{t.members.length}</span>/{t.seats} ·{" "}
+                          <span className="font-semibold text-violet-300">
+                            {formatMystic(t.members.reduce((sum, m) => sum + playerOf(m).mystic, 0))} Mystic
+                          </span>{" "}
+                          · {formatPower(t.members.reduce((sum, m) => sum + playerOf(m).power, 0))}
                         </p>
                       </div>
                     </div>
@@ -350,7 +447,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                               const input = e.currentTarget;
                               const seats = Number(input.value);
                               if (seats === t.seats) return;
-                              void run(async () => {
+                              void runAfterSave(async () => {
                                 try {
                                   await actions.updateTeam(t._id, { seats });
                                 } catch (err) {
@@ -379,7 +476,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                           actionLabel="Delete team"
                           variant="ghost"
                           size="icon-sm"
-                          onConfirm={() => run(() => actions.deleteTeam(t._id))}
+                          onConfirm={() => runAfterSave(() => actions.deleteTeam(t._id))}
                         >
                           <Trash2 />
                           <span className="sr-only">Delete {t.name}</span>
@@ -409,12 +506,12 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
           teamOf={(gameId) => teamOf.get(gameId)}
           canEdit={canEdit}
           busy={busy}
-          onMove={(teamId) => void moveTo(selected, teamId)}
+          onMove={(teamId) => moveTo(selected, teamId)}
           onSwap={(gameId) => {
             setSwapping(gameId);
             setSelected([]);
           }}
-          onLeader={(teamId, gameId) => void run(() => actions.makeLeader(teamId, gameId))}
+          onLeader={makeLeader}
           onLocked={(gameId, locked) => void run(() => actions.setLocked(gameId, locked))}
           onClose={() => setSelected([])}
         />
@@ -461,6 +558,7 @@ function PlayerTile({
   active,
   draggable,
   onTap,
+  onRemove,
   drop,
 }: {
   player: Player;
@@ -469,50 +567,75 @@ function PlayerTile({
   active: boolean;
   draggable: boolean;
   onTap: () => void;
+  // Takes the player out of their team. Shown once the card is tapped.
+  onRemove?: () => void;
   drop?: { onDragOver: (e: DragEvent) => void; onDrop: (e: DragEvent) => void };
 }) {
+  const removable = active && onRemove;
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      draggable={draggable}
-      onDragStart={(e) => e.dataTransfer.setData("text/plain", p.gameId)}
-      onClick={onTap}
-      title={p.name}
-      className={cn(
-        "flex min-h-13 min-w-0 shrink-0 flex-col justify-center gap-0.5 rounded-lg border px-2.5 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        ALLIANCE_STYLES[p.alliance]?.tile ?? "bg-muted/40 hover:bg-muted",
-        active && "ring-2 ring-white",
+    <div className="relative flex shrink-0 flex-col" {...drop}>
+      <button
+        type="button"
+        aria-pressed={active}
+        draggable={draggable}
+        onDragStart={(e) => e.dataTransfer.setData("text/plain", p.gameId)}
+        onClick={onTap}
+        title={p.name}
+        className={cn(
+          "flex min-h-13 min-w-0 flex-col justify-center gap-0.5 rounded-lg border px-2.5 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+          ALLIANCE_STYLES[p.alliance]?.tile ?? "bg-muted/40 hover:bg-muted",
+          active && "ring-2 ring-white",
+        )}
+      >
+        <span className="flex w-full items-center gap-1.5 text-[11px]">
+          <span className="font-mono text-muted-foreground">#{number}</span>
+          <AllianceTag alliance={p.alliance} className="h-4 px-1 text-[10px]" />
+          {/* Town Center stops at 30; Truegold levels come on top of it. */}
+          {p.tcLevel > 30 && (
+            <span className="rounded bg-white/10 px-1 text-[10px] leading-4 font-semibold whitespace-nowrap text-muted-foreground">
+              TC 30
+            </span>
+          )}
+          {p.tcLevel > 0 && (
+            <span className={cn("rounded px-1 text-[10px] leading-4 font-semibold whitespace-nowrap", levelColor(p.tcLevel))}>
+              {tcLabelFull(p.tcLevel)}
+            </span>
+          )}
+          {p.locked && <Lock className="size-3 shrink-0" aria-label="Locked" />}
+          <span
+            className="ml-auto flex items-center gap-1 font-mono text-[13px] font-bold text-violet-200"
+            title="Mystic Trial score"
+          >
+            <Sparkles className="size-3" aria-hidden />
+            {formatMystic(p.mystic)}
+          </span>
+        </span>
+        <span className="flex w-full items-center gap-1.5">
+          <span className="truncate text-sm font-semibold">{p.name}</span>
+          {leader && (
+            <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-warning">
+              <Crown className="size-3" />
+              Leader
+            </span>
+          )}
+          <span className={cn("ml-auto shrink-0 pl-1 text-[11px] text-muted-foreground", removable && "invisible")}>
+            {formatPower(p.power)}
+          </span>
+        </span>
+      </button>
+      {removable && (
+        <Button
+          variant="destructive"
+          size="icon-sm"
+          className="absolute right-1 bottom-1 size-7 bg-destructive text-white hover:bg-destructive/80 dark:bg-destructive dark:hover:bg-destructive/80"
+          aria-label={`Remove ${p.name} from the team`}
+          title="Remove from team"
+          onClick={onRemove}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
       )}
-      {...drop}
-    >
-      <span className="flex w-full items-center gap-1.5 text-[11px]">
-        <span className="font-mono text-muted-foreground">#{number}</span>
-        <AllianceTag alliance={p.alliance} className="h-4 px-1 text-[10px]" />
-        {/* Town Center stops at 30; Truegold levels come on top of it. */}
-        {p.tcLevel > 30 && (
-          <span className="rounded bg-white/10 px-1 text-[10px] leading-4 font-semibold whitespace-nowrap text-muted-foreground">
-            TC 30
-          </span>
-        )}
-        {p.tcLevel > 0 && (
-          <span className={cn("rounded px-1 text-[10px] leading-4 font-semibold whitespace-nowrap", levelColor(p.tcLevel))}>
-            {tcLabelFull(p.tcLevel)}
-          </span>
-        )}
-        {p.locked && <Lock className="size-3" aria-label="Locked" />}
-        <span className="ml-auto font-mono text-xs font-semibold">{formatPower(p.power)}</span>
-      </span>
-      <span className="flex w-full items-center gap-1.5">
-        <span className="truncate text-sm font-semibold">{p.name}</span>
-        {leader && (
-          <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-warning">
-            <Crown className="size-3" />
-            Leader
-          </span>
-        )}
-      </span>
-    </button>
+    </div>
   );
 }
 
@@ -536,7 +659,7 @@ function SelectionBar({
   busy: boolean;
   onMove: (teamId: TeamId | null) => void;
   onSwap: (gameId: string) => void;
-  onLeader: (teamId: TeamId, gameId: string) => void;
+  onLeader: (team: Team, gameId: string) => void;
   onLocked: (gameId: string, locked: boolean) => void;
   onClose: () => void;
 }) {
@@ -552,7 +675,7 @@ function SelectionBar({
           {one && (
             <span className="text-muted-foreground">
               {" "}
-              · {one.tcLevel ? tcLabelFull(one.tcLevel) : "—"} · {formatPower(one.power)} power
+              · {one.tcLevel ? tcLabelFull(one.tcLevel) : "—"} · Mystic Trial {formatMystic(one.mystic)} · {formatPower(one.power)} power
               {/* The game reports kills for some players only. */}
               {one.kills > 0 && ` · ${one.kills.toLocaleString("en-US")} kills`}
             </span>
@@ -568,20 +691,26 @@ function SelectionBar({
           {teams
             .filter((t) => movable.some((p) => teamOf(p.gameId)?._id !== t._id))
             .map((t) => (
-              <Button key={t._id} size="sm" disabled={busy} onClick={() => onMove(t._id)}>
+              <Button key={t._id} size="sm" onClick={() => onMove(t._id)}>
                 {t.name}
               </Button>
             ))}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-1.5">
+        {canEdit && movable.some((p) => teamOf(p.gameId)) && (
+          <Button variant="destructive" size="sm" onClick={() => onMove(null)}>
+            <Trash2 data-icon="inline-start" />
+            Remove from team
+          </Button>
+        )}
         {one && canEdit && !one.locked && (
           <Button variant="outline" size="sm" onClick={() => onSwap(one.gameId)}>
             Swap
           </Button>
         )}
         {one && canEdit && team && team.members[0] !== one.gameId && (
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => onLeader(team._id, one.gameId)}>
+          <Button variant="outline" size="sm" onClick={() => onLeader(team, one.gameId)}>
             Make leader
           </Button>
         )}
@@ -593,11 +722,6 @@ function SelectionBar({
         {one && (
           <Button variant="outline" size="sm" onClick={() => copyText(one.gameId, `ID ${one.gameId} copied (${one.name})`)}>
             Copy ID
-          </Button>
-        )}
-        {canEdit && movable.some((p) => teamOf(p.gameId)) && (
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => onMove(null)}>
-            Take out
           </Button>
         )}
       </div>

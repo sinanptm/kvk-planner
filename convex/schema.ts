@@ -72,6 +72,12 @@ export default defineSchema({
     members: v.array(rosterMemberValidator),
   }).index("by_alliance", ["alliance"]),
 
+  // Mystic Trial score of each alliance's members, from the MightPulse API. Members without a score are left out.
+  mysticScores: defineTable({
+    alliance: v.string(),
+    scores: v.array(v.object({ gameId: v.string(), score: v.number() })),
+  }).index("by_alliance", ["alliance"]),
+
   // Castle battle (Saturday of KvK). Teams are made by the admin; members are game IDs in seat order,
   // and the first one leads. A player is in at most one team.
   battleTeams: defineTable({
@@ -98,5 +104,7 @@ export default defineSchema({
     schedulePublished: v.boolean(),
     // Day 1 of KvK prep as "YYYY-MM-DD" (UTC). Day 2 and Day 4 follow from it.
     startDate: v.optional(v.string()),
+    // When the last round of loading Mystic Trial scores began.
+    mysticStartedAt: v.optional(v.number()),
   }),
 });

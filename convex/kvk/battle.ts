@@ -1,15 +1,7 @@
 import { ConvexError, v } from "convex/values";
-import type { Doc, Id } from "../_generated/dataModel";
-import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
-import {
-  DEFAULT_SEATS,
-  MAX_SEATS,
-  MAX_TEAMS,
-  MAX_TEAM_NAME,
-  fillTeams,
-  movePlayers,
-  swapPlayers,
-} from "../lib/battle";
+import type { Id } from "../_generated/dataModel";
+import { mutation, query, type QueryCtx } from "../_generated/server";
+import { DEFAULT_SEATS, MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byStrength } from "../lib/battle";
 import { MAX_PLAYERS, canView, isAdmin, requireAdmin } from "../lib/data";
 import { ALLIANCES } from "../lib/kvk";
 
@@ -17,12 +9,14 @@ import { ALLIANCES } from "../lib/kvk";
 
 const listTeams = (ctx: QueryCtx) => ctx.db.query("battleTeams").take(MAX_TEAMS);
 
-// Every member of our alliances, strongest first, with what the admin noted about them.
+// Every member of our alliances, best Mystic Trial score first, with what the admin noted about them.
 async function listMembers(ctx: QueryCtx) {
-  const [rosters, notes] = await Promise.all([
+  const [rosters, notes, mystic] = await Promise.all([
     ctx.db.query("rosters").take(ALLIANCES.length),
     ctx.db.query("battlePlayers").take(MAX_PLAYERS),
+    ctx.db.query("mysticScores").take(ALLIANCES.length),
   ]);
+  const mysticOf = new Map(mystic.flatMap((a) => a.scores.map((x) => [x.gameId, x.score] as const)));
   const noteOf = new Map(notes.map((n) => [n.gameId, n]));
   // A player who just changed alliance can be in two lists; keep one.
   const seen = new Map(
@@ -36,6 +30,8 @@ async function listMembers(ctx: QueryCtx) {
             name: m.name,
             alliance: r.alliance,
             tcLevel: m.tcLevel,
+            // 0 when the game has no score for them.
+            mystic: mysticOf.get(m.gameId) ?? 0,
             power: m.power ?? 0,
             kills: m.kills ?? 0,
             locked: note?.locked ?? false,
@@ -44,7 +40,7 @@ async function listMembers(ctx: QueryCtx) {
       }),
     ),
   );
-  return [...seen.values()].sort((a, b) => b.power - a.power || b.tcLevel - a.tcLevel);
+  return [...seen.values()].sort(byStrength);
 }
 
 // Null for a wrong password.
@@ -73,22 +69,11 @@ async function teamOrThrow(ctx: QueryCtx, id: Id<"battleTeams">) {
   return team;
 }
 
-async function saveMembers(ctx: MutationCtx, before: Doc<"battleTeams">[], after: Doc<"battleTeams">[]) {
-  for (const [i, team] of after.entries())
-    if (team.members.join() !== before[i].members.join())
-      await ctx.db.patch("battleTeams", team._id, { members: team.members });
-}
-
 const noteFor = (ctx: QueryCtx, gameId: string) =>
   ctx.db
     .query("battlePlayers")
     .withIndex("by_gameId", (q) => q.eq("gameId", gameId))
     .unique();
-
-async function lockedIds(ctx: QueryCtx) {
-  const notes = await ctx.db.query("battlePlayers").take(MAX_PLAYERS);
-  return new Set(notes.filter((n) => n.locked).map((n) => n.gameId));
-}
 
 export const addTeam = mutation({
   args: { password: v.string(), name: v.string() },
@@ -129,37 +114,29 @@ export const deleteTeam = mutation({
   },
 });
 
-// Moves players into a team, or out of every team (teamId null). Returns how many stayed put.
-export const move = mutation({
-  args: { password: v.string(), gameIds: v.array(v.string()), teamId: v.union(v.id("battleTeams"), v.null()) },
-  handler: async (ctx, { password, gameIds, teamId }) => {
-    requireAdmin(password);
-    if (teamId) await teamOrThrow(ctx, teamId);
-    const [teams, locked] = await Promise.all([listTeams(ctx), lockedIds(ctx)]);
-    const result = movePlayers(teams, gameIds, teamId, locked);
-    await saveMembers(ctx, teams, result.teams);
-    return { skipped: result.skipped.length };
+// The page moves players around on its own and saves the teams that changed, together, a moment later.
+// A player saved into one team leaves any other.
+export const saveLayout = mutation({
+  args: {
+    password: v.string(),
+    teams: v.array(v.object({ teamId: v.id("battleTeams"), members: v.array(v.string()) })),
   },
-});
-
-export const swap = mutation({
-  args: { password: v.string(), a: v.string(), b: v.string() },
-  handler: async (ctx, { password, a, b }) => {
+  handler: async (ctx, { password, teams: changes }) => {
     requireAdmin(password);
-    const [teams, locked] = await Promise.all([listTeams(ctx), lockedIds(ctx)]);
-    if (locked.has(a) || locked.has(b)) throw new ConvexError("Unlock both players before swapping them.");
-    await saveMembers(ctx, teams, swapPlayers(teams, a, b));
-    return null;
-  },
-});
-
-export const makeLeader = mutation({
-  args: { password: v.string(), teamId: v.id("battleTeams"), gameId: v.string() },
-  handler: async (ctx, { password, teamId, gameId }) => {
-    requireAdmin(password);
-    const team = await teamOrThrow(ctx, teamId);
-    if (!team.members.includes(gameId)) throw new ConvexError("That player is no longer in this team.");
-    await ctx.db.patch("battleTeams", teamId, { members: [gameId, ...team.members.filter((m) => m !== gameId)] });
+    const placed = new Set<string>();
+    const wanted = new Map<Id<"battleTeams">, string[]>();
+    for (const { teamId, members } of changes) {
+      const fresh = [...new Set(members)].filter((m) => !placed.has(m));
+      fresh.forEach((m) => placed.add(m));
+      wanted.set(teamId, fresh);
+    }
+    for (const team of await listTeams(ctx)) {
+      const next = wanted.get(team._id) ?? team.members.filter((m) => !placed.has(m));
+      // Growing past the seats is refused; a team that is already too big may still shrink.
+      if (next.length > team.seats && next.length > team.members.length)
+        throw new ConvexError(`${team.name} has only ${team.seats} seats.`);
+      if (next.join() !== team.members.join()) await ctx.db.patch("battleTeams", team._id, { members: next });
+    }
     return null;
   },
 });
@@ -171,37 +148,6 @@ export const setLocked = mutation({
     const note = await noteFor(ctx, gameId);
     if (note) await ctx.db.patch("battlePlayers", note._id, { locked });
     else await ctx.db.insert("battlePlayers", { gameId, locked });
-    return null;
-  },
-});
-
-// Fills empty seats from the chosen alliances (none chosen means all of them).
-export const autoFill = mutation({
-  args: { password: v.string(), alliances: v.array(v.string()) },
-  handler: async (ctx, { password, alliances }) => {
-    requireAdmin(password);
-    const [teams, members] = await Promise.all([listTeams(ctx), listMembers(ctx)]);
-    // Players from other alliances keep their seats and still count towards their team's power.
-    const players = members.map((m) =>
-      alliances.length === 0 || alliances.includes(m.alliance) ? m : { ...m, locked: true },
-    );
-    const result = fillTeams(teams, players);
-    await saveMembers(ctx, teams, result.teams);
-    return { added: result.added };
-  },
-});
-
-// Empties every team. Locked players stay.
-export const clearPlayers = mutation({
-  args: { password: v.string() },
-  handler: async (ctx, { password }) => {
-    requireAdmin(password);
-    const [teams, locked] = await Promise.all([listTeams(ctx), lockedIds(ctx)]);
-    await saveMembers(
-      ctx,
-      teams,
-      teams.map((t) => ({ ...t, members: t.members.filter((m) => locked.has(m)) })),
-    );
     return null;
   },
 });

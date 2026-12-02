@@ -2,7 +2,7 @@ import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { action, internalAction, internalMutation, internalQuery, query, type ActionCtx } from "../_generated/server";
-import { canView, listPlayers, requireAdmin } from "../lib/data";
+import { canView, listPlayers, requireAdmin, settingsRow } from "../lib/data";
 import { ALLIANCES, KINGDOM_ID } from "../lib/kvk";
 import { searchPlayers } from "../lib/search";
 import { rosterMemberValidator } from "../schema";
@@ -24,12 +24,12 @@ export const cleanLookupId = (raw: string) => {
   return id;
 };
 
-async function callApi(path: string): Promise<{ status: number; body: unknown }> {
+async function callApi(path: string, timeoutMs = 40_000): Promise<{ status: number; body: unknown }> {
   const key = process.env.MIGHTPULSE_API_KEY;
   if (!key) throw new ConvexError("MIGHTPULSE_API_KEY is not set in the Convex dashboard.");
   const res = await fetch(`${API}${path}`, {
     headers: { Authorization: `Bearer ${key}` },
-    signal: AbortSignal.timeout(40_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   let body: unknown = null;
   try {
@@ -228,7 +228,9 @@ export const refreshRosters = action({
   returns: v.object({ updated: v.array(v.string()), failed: v.array(v.string()) }),
   handler: async (ctx, { password }) => {
     requireAdmin(password);
-    return fetchRosters(ctx);
+    const result = await fetchRosters(ctx);
+    await ctx.runMutation(internal.kvk.lookup.startMystic, {});
+    return result;
   },
 });
 
@@ -237,6 +239,64 @@ export const refreshRostersDaily = internalAction({
   args: {},
   handler: async (ctx) => {
     await fetchRosters(ctx);
+    await ctx.runMutation(internal.kvk.lookup.startMystic, {});
+    return null;
+  },
+});
+
+// ---- Mystic Trial scores (castle battle) ----
+// Only the full member lists have everyone's score. Such a call uses a whole minute of the API limit
+// (and one daily request per member), so the alliances are fetched one by one, about a minute apart.
+
+const MYSTIC_GAP_MS = 65_000;
+
+// Starts a round unless one started recently: a round takes about 8 minutes and 660 of the 5,000 daily requests.
+export const startMystic = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const row = await settingsRow(ctx);
+    const now = Date.now();
+    if (row.mysticStartedAt !== undefined && now - row.mysticStartedAt < 60 * 60 * 1000) return null;
+    await ctx.db.patch("settings", row._id, { mysticStartedAt: now });
+    await ctx.scheduler.runAfter(MYSTIC_GAP_MS, internal.kvk.lookup.fetchMystic, { index: 0 });
+    return null;
+  },
+});
+
+export const fetchMystic = internalAction({
+  args: { index: v.number() },
+  handler: async (ctx, { index }) => {
+    const tag = ALLIANCES[index];
+    if (!tag) return null;
+    if (index + 1 < ALLIANCES.length)
+      await ctx.scheduler.runAfter(MYSTIC_GAP_MS, internal.kvk.lookup.fetchMystic, { index: index + 1 });
+    // A failed alliance keeps its old scores until the next round.
+    const res = await callApi(`/alliances/${KINGDOM_ID}/${tag}?include=info,members_full&wait=50`, 75_000);
+    const raw = asRecord(res.body).members;
+    if (res.status !== 200 || !Array.isArray(raw)) {
+      console.error(`Mystic Trial scores of ${tag} not loaded (status ${res.status})`);
+      return null;
+    }
+    const scores = raw
+      .map((m) => {
+        const r = asRecord(m);
+        return { gameId: asString(r.governor_id), score: asNumber(asRecord(r.ranks).mystic_trial) };
+      })
+      .filter((x) => x.gameId && x.score > 0);
+    await ctx.runMutation(internal.kvk.lookup.storeMystic, { alliance: tag, scores });
+    return null;
+  },
+});
+
+export const storeMystic = internalMutation({
+  args: { alliance: v.string(), scores: v.array(v.object({ gameId: v.string(), score: v.number() })) },
+  handler: async (ctx, { alliance, scores }) => {
+    const existing = await ctx.db
+      .query("mysticScores")
+      .withIndex("by_alliance", (q) => q.eq("alliance", alliance))
+      .unique();
+    if (existing) await ctx.db.patch("mysticScores", existing._id, { scores });
+    else await ctx.db.insert("mysticScores", { alliance, scores });
     return null;
   },
 });
