@@ -5,14 +5,14 @@ import type { Id } from "@convex/_generated/dataModel";
 import { DEFAULT_SEATS, MAX_SEATS, MAX_TEAM_NAME } from "@convex/lib/battle";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { ClipboardCopy, Lock, Plus, RefreshCw, Search, Trash2, Wand2, X } from "lucide-react";
+import { ClipboardCopy, Crown, Lock, Plus, RefreshCw, Search, Trash2, Wand2, X } from "lucide-react";
 import { parseAsArrayOf, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, type DragEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { copyText, errorMessage } from "@/lib/client";
-import { ALLIANCES, ALLIANCE_STYLES, searchPlayers, tcLabel } from "@/lib/kvk";
+import { ALLIANCES, ALLIANCE_STYLES, searchPlayers, tcLabelFull } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
 import { AllianceTag } from "./alliance-tag";
 import { ConfirmButton } from "./confirm-button";
@@ -37,6 +37,26 @@ export type BattleActions = {
 };
 
 const TEAM_IDEAS = ["Castle team", "Turret 1", "Turret 2", "Turret 3", "Turret 4", "Counter rally"];
+
+// Team columns take these colours in order, so neighbours are easy to tell apart.
+const TEAM_COLORS = [
+  { top: "border-t-red-500", head: "bg-red-500/15", text: "text-red-300" },
+  { top: "border-t-sky-500", head: "bg-sky-500/15", text: "text-sky-300" },
+  { top: "border-t-emerald-500", head: "bg-emerald-500/15", text: "text-emerald-300" },
+  { top: "border-t-violet-500", head: "bg-violet-500/15", text: "text-violet-300" },
+  { top: "border-t-amber-500", head: "bg-amber-500/15", text: "text-amber-300" },
+  { top: "border-t-pink-500", head: "bg-pink-500/15", text: "text-pink-300" },
+] as const;
+
+// Town Center badge: one colour per Truegold level, grey below Truegold.
+const levelColor = (level: number) =>
+  level > 40
+    ? "bg-amber-400/20 text-amber-200"
+    : level > 35
+      ? "bg-fuchsia-400/20 text-fuchsia-200"
+      : level > 30
+        ? "bg-teal-400/20 text-teal-200"
+        : "bg-white/10 text-muted-foreground";
 
 const formatPower = (n: number) => {
   if (n <= 0) return "—";
@@ -244,7 +264,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
         })}
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <section
           className="flex flex-col gap-2.5 rounded-xl border bg-card p-3 lg:sticky lg:top-20"
           {...dropOn((gameId) => void moveTo([gameId], null))}
@@ -278,94 +298,108 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
           )}
           {/* Teams sit side by side and scroll sideways when they don't fit. */}
           <div className="relative flex items-start gap-2 overflow-x-auto pb-2">
-            {teams.map((t) => (
-              <section
-                key={t._id}
-                className="flex w-52 shrink-0 flex-col gap-2 rounded-xl border bg-card p-2"
-                {...dropOn((gameId) => void moveTo([gameId], t._id))}
-              >
-                <div className="flex flex-col gap-1.5">
-                  <Input
-                    key={t.name}
-                    aria-label="Team name"
-                    defaultValue={t.name}
-                    readOnly={!canEdit}
-                    maxLength={MAX_TEAM_NAME}
-                    className="h-9 border-transparent bg-transparent px-1 text-sm font-semibold dark:bg-transparent"
-                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                    onBlur={(e) => {
-                      const input = e.currentTarget;
-                      const name = input.value.trim();
-                      if (!name) input.value = t.name;
-                      else if (name !== t.name) void run(() => actions.updateTeam(t._id, { name }));
-                    }}
-                  />
-                  <p className="px-1 font-mono text-xs text-muted-foreground">
-                    {t.members.length}/{t.seats} · {formatPower(t.members.reduce((sum, m) => sum + playerOf(m).power, 0))}
+            {teams.map((t, i) => {
+              const color = TEAM_COLORS[i % TEAM_COLORS.length];
+              return (
+                <section
+                  key={t._id}
+                  className={cn("flex w-72 shrink-0 flex-col gap-2 rounded-xl border border-t-4 bg-card p-2", color.top)}
+                  {...dropOn((gameId) => void moveTo([gameId], t._id))}
+                >
+                  <div className={cn("flex flex-col gap-1.5 rounded-lg p-2", color.head)}>
+                    <Input
+                      key={t.name}
+                      aria-label="Team name"
+                      defaultValue={t.name}
+                      readOnly={!canEdit}
+                      maxLength={MAX_TEAM_NAME}
+                      className="h-9 border-transparent bg-transparent px-1 text-base font-bold dark:bg-transparent"
+                      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                      onBlur={(e) => {
+                        const input = e.currentTarget;
+                        const name = input.value.trim();
+                        if (!name) input.value = t.name;
+                        else if (name !== t.name) void run(() => actions.updateTeam(t._id, { name }));
+                      }}
+                    />
+                    <p className="flex items-center justify-between gap-2 px-1 font-mono text-xs">
+                    <span className="text-muted-foreground">
+                      {t.members.length}/{t.seats} players
+                    </span>
+                    <span className={cn("font-semibold", color.text)}>
+                      {formatPower(t.members.reduce((sum, m) => sum + playerOf(m).power, 0))} power
+                    </span>
                   </p>
-                  <div className="flex items-center gap-1">
-                    {canEdit && (
-                      <label className="mr-auto flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-                        Seats
-                        <Input
-                          key={t.seats}
-                          type="number"
-                          min={1}
-                          max={MAX_SEATS}
-                          defaultValue={t.seats}
-                          className="h-8 w-16 px-2"
-                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                          onBlur={(e) => {
-                            const input = e.currentTarget;
-                            const seats = Number(input.value);
-                            if (seats === t.seats) return;
-                            void run(async () => {
-                              try {
-                                await actions.updateTeam(t._id, { seats });
-                              } catch (err) {
-                                input.value = String(t.seats);
-                                throw err;
-                              }
-                            });
-                          }}
-                        />
-                      </label>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Copy the list of ${t.name}`}
-                      title="Copy list"
-                      disabled={t.members.length === 0}
-                      onClick={() => copyTeam(t)}
-                    >
-                      <ClipboardCopy />
-                    </Button>
-                    {canEdit && (
-                      <ConfirmButton
-                        title={`Delete ${t.name}?`}
-                        description="Its players go back to the list. This can't be undone."
-                        actionLabel="Delete team"
+                  <div className="mx-1 h-1.5 overflow-hidden rounded-full bg-black/30">
+                    <div
+                      className={cn("h-full rounded-full bg-current", color.text)}
+                      style={{ width: `${Math.min(100, (t.members.length / t.seats) * 100)}%` }}
+                    />
+                  </div>
+                    <div className="flex items-center gap-1">
+                      {canEdit && (
+                        <label className="mr-auto flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+                          Seats
+                          <Input
+                            key={t.seats}
+                            type="number"
+                            min={1}
+                            max={MAX_SEATS}
+                            defaultValue={t.seats}
+                            className="h-8 w-16 px-2"
+                            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                            onBlur={(e) => {
+                              const input = e.currentTarget;
+                              const seats = Number(input.value);
+                              if (seats === t.seats) return;
+                              void run(async () => {
+                                try {
+                                  await actions.updateTeam(t._id, { seats });
+                                } catch (err) {
+                                  input.value = String(t.seats);
+                                  throw err;
+                                }
+                              });
+                            }}
+                          />
+                        </label>
+                      )}
+                      <Button
                         variant="ghost"
                         size="icon-sm"
-                        onConfirm={() => run(() => actions.deleteTeam(t._id))}
+                        aria-label={`Copy the list of ${t.name}`}
+                        title="Copy list"
+                        disabled={t.members.length === 0}
+                        onClick={() => copyTeam(t)}
                       >
-                        <Trash2 />
-                        <span className="sr-only">Delete {t.name}</span>
-                      </ConfirmButton>
+                        <ClipboardCopy />
+                      </Button>
+                      {canEdit && (
+                        <ConfirmButton
+                          title={`Delete ${t.name}?`}
+                          description="Its players go back to the list. This can't be undone."
+                          actionLabel="Delete team"
+                          variant="ghost"
+                          size="icon-sm"
+                          onConfirm={() => run(() => actions.deleteTeam(t._id))}
+                        >
+                          <Trash2 />
+                          <span className="sr-only">Delete {t.name}</span>
+                        </ConfirmButton>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    {t.members.map((m, i) => tile(playerOf(m), i + 1, i === 0, true))}
+                    {t.members.length === 0 && (
+                      <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
+                        No players yet. The first one leads.
+                      </p>
                     )}
                   </div>
-                </div>
-                <div className="flex min-w-0 flex-col gap-1">
-                  {t.members.map((m, i) => tile(playerOf(m), i + 1, i === 0, true))}
-                  {t.members.length === 0 && (
-                    <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
-                      No players yet. The first one leads.
-                    </p>
-                  )}
-                </div>
-              </section>
-            ))}
+                </section>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -448,20 +482,37 @@ function PlayerTile({
       onClick={onTap}
       title={p.name}
       className={cn(
-        "flex min-h-13 min-w-0 shrink-0 flex-col justify-center gap-0.5 rounded-lg border px-2 py-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        active ? "border-primary bg-primary/20" : "bg-muted/40 hover:bg-muted",
+        "flex min-h-13 min-w-0 shrink-0 flex-col justify-center gap-0.5 rounded-lg border px-2.5 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        ALLIANCE_STYLES[p.alliance]?.tile ?? "bg-muted/40 hover:bg-muted",
+        active && "ring-2 ring-white",
       )}
       {...drop}
     >
-      <span className="flex w-full items-center gap-1 text-[11px] text-muted-foreground">
-        <span className="font-mono">#{number}</span>
+      <span className="flex w-full items-center gap-1.5 text-[11px]">
+        <span className="font-mono text-muted-foreground">#{number}</span>
         <AllianceTag alliance={p.alliance} className="h-4 px-1 text-[10px]" />
+        {/* Town Center stops at 30; Truegold levels come on top of it. */}
+        {p.tcLevel > 30 && (
+          <span className="rounded bg-white/10 px-1 text-[10px] leading-4 font-semibold whitespace-nowrap text-muted-foreground">
+            TC 30
+          </span>
+        )}
+        {p.tcLevel > 0 && (
+          <span className={cn("rounded px-1 text-[10px] leading-4 font-semibold whitespace-nowrap", levelColor(p.tcLevel))}>
+            {tcLabelFull(p.tcLevel)}
+          </span>
+        )}
         {p.locked && <Lock className="size-3" aria-label="Locked" />}
-        <span className="ml-auto font-mono">{formatPower(p.power)}</span>
+        <span className="ml-auto font-mono text-xs font-semibold">{formatPower(p.power)}</span>
       </span>
-      <span className="flex w-full items-baseline gap-1">
-        <span className="truncate text-[13px] font-semibold">{p.name}</span>
-        {leader && <span className="shrink-0 text-[10px] font-semibold text-warning">Leader</span>}
+      <span className="flex w-full items-center gap-1.5">
+        <span className="truncate text-sm font-semibold">{p.name}</span>
+        {leader && (
+          <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-warning">
+            <Crown className="size-3" />
+            Leader
+          </span>
+        )}
       </span>
     </button>
   );
@@ -503,7 +554,7 @@ function SelectionBar({
           {one && (
             <span className="text-muted-foreground">
               {" "}
-              · {one.tcLevel ? tcLabel(one.tcLevel) : "—"} · {formatPower(one.power)} power
+              · {one.tcLevel ? tcLabelFull(one.tcLevel) : "—"} · {formatPower(one.power)} power
               {/* The game reports kills for some players only. */}
               {one.kills > 0 && ` · ${one.kills.toLocaleString("en-US")} kills`}
             </span>
