@@ -5,6 +5,7 @@ import { action, internalAction, internalMutation, internalQuery, query, type Ac
 import { canView, listPlayers, requireAdmin } from "../lib/data";
 import { ALLIANCES, KINGDOM_ID } from "../lib/kvk";
 import { searchPlayers } from "../lib/search";
+import { rosterMemberValidator } from "../schema";
 
 // Game IDs are looked up in the MightPulse API (https://api.mightpulse.com) so sign-ups use the
 // player's real name, alliance and Town Center level, and only members of our alliances in our
@@ -172,7 +173,7 @@ export const player = action({
 export const storeRoster = internalMutation({
   args: {
     alliance: v.string(),
-    members: v.array(v.object({ gameId: v.string(), name: v.string(), tcLevel: v.number(), rank: v.string() })),
+    members: v.array(rosterMemberValidator),
   },
   handler: async (ctx, { alliance, members }) => {
     const existing = await ctx.db
@@ -211,6 +212,8 @@ async function fetchRosters(ctx: ActionCtx) {
           name: asString(r.nick_name).trim(),
           tcLevel: asNumber(r.town_center_level),
           rank: asString(r.alliance_rank_label),
+          power: asNumber(r.power),
+          kills: asNumber(r.kills),
         };
       });
       await ctx.runMutation(internal.kvk.lookup.storeRoster, { alliance: tag, members });

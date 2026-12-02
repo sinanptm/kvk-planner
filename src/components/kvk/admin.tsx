@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage, useStoredString } from "@/lib/client";
 import { DAYS, DAY_KEYS, SLOTS, dayDate } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
+import { AdminBattle } from "./admin-battle";
 import { AdminDay } from "./admin-day";
 import { ConfirmButton } from "./confirm-button";
 import { AdminMissing } from "./admin-missing";
@@ -98,7 +99,7 @@ function AdminLogin({ onLogin }: { onLogin: (password: string) => void }) {
   );
 }
 
-const ADMIN_TABS = ["d1", "d2", "d4", "players", "missing"] as const;
+const ADMIN_TABS = ["d1", "d2", "d4", "players", "missing", "battle"] as const;
 // Tabs share the width on phones and sit as a compact bar on wide screens.
 const TAB_CLASS = "flex-1 gap-1.5 lg:flex-none lg:px-6";
 
@@ -174,6 +175,10 @@ function AdminDashboard({ password, onLogout }: { password: string; onLogout: ()
           <TabsTrigger value="missing" className={TAB_CLASS}>
             Missing
           </TabsTrigger>
+          <TabsTrigger value="battle" className={TAB_CLASS}>
+            <span className="sm:hidden">Castle</span>
+            <span className="hidden sm:inline">Castle battle</span>
+          </TabsTrigger>
         </TabsList>
         {DAY_KEYS.map((day) => (
           <TabsContent key={day} value={day} className="mt-4">
@@ -185,6 +190,9 @@ function AdminDashboard({ password, onLogout }: { password: string; onLogout: ()
         </TabsContent>
         <TabsContent value="missing" className="mt-4">
           <AdminMissing password={password} />
+        </TabsContent>
+        <TabsContent value="battle" className="mt-4">
+          <AdminBattle password={password} />
         </TabsContent>
       </Tabs>
     </>

@@ -3,6 +3,16 @@ import { v } from "convex/values";
 
 export const dayValidator = v.union(v.literal("d1"), v.literal("d2"), v.literal("d4"));
 
+export const rosterMemberValidator = v.object({
+  gameId: v.string(),
+  name: v.string(),
+  tcLevel: v.number(),
+  rank: v.string(),
+  // Optional so lists saved before these were stored stay valid.
+  power: v.optional(v.number()),
+  kills: v.optional(v.number()),
+});
+
 export default defineSchema({
   // KvK Appointment Planner. Speedups are stored in minutes, slots are 0–47 (30-minute turns from 00:00 UTC).
   players: defineTable({
@@ -59,8 +69,25 @@ export default defineSchema({
   rosters: defineTable({
     alliance: v.string(),
     fetchedAt: v.number(),
-    members: v.array(v.object({ gameId: v.string(), name: v.string(), tcLevel: v.number(), rank: v.string() })),
+    members: v.array(rosterMemberValidator),
   }).index("by_alliance", ["alliance"]),
+
+  // Castle battle (Saturday of KvK). Teams are made by the admin; members are game IDs in seat order,
+  // and the first one leads. A player is in at most one team.
+  battleTeams: defineTable({
+    name: v.string(),
+    seats: v.number(),
+    members: v.array(v.string()),
+  }),
+
+  // What the admin noted about a player for the castle battle. Hours are the UTC hours they are
+  // online (12-16); missing means not known yet, empty means not available.
+  battlePlayers: defineTable({
+    gameId: v.string(),
+    hours: v.optional(v.array(v.number())),
+    // Stays where they are (in their team, or out of teams): moves, swaps and auto-fill skip them.
+    locked: v.optional(v.boolean()),
+  }).index("by_gameId", ["gameId"]),
 
   // Single row.
   settings: defineTable({
