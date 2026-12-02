@@ -5,7 +5,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { DEFAULT_SEATS, MAX_SEATS, MAX_TEAM_NAME } from "@convex/lib/battle";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { ClipboardCopy, Crown, Lock, Plus, RefreshCw, Search, Trash2, Wand2, X } from "lucide-react";
+import { Castle, ClipboardCopy, Crown, Lock, Plus, RefreshCw, Search, Shield, Swords, TowerControl, Trash2, Wand2, X } from "lucide-react";
 import { parseAsArrayOf, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useState, type DragEvent, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import { ALLIANCES, ALLIANCE_STYLES, searchPlayers, tcLabelFull } from "@/lib/kv
 import { cn } from "@/lib/utils";
 import { AllianceTag } from "./alliance-tag";
 import { ConfirmButton } from "./confirm-button";
+import { PasswordExpired } from "./password-expired";
 
 type Board = NonNullable<FunctionReturnType<typeof api.kvk.battle.board>>;
 type Team = Board["teams"][number];
@@ -38,15 +39,15 @@ export type BattleActions = {
 
 const TEAM_IDEAS = ["Castle team", "Turret 1", "Turret 2", "Turret 3", "Turret 4", "Counter rally"];
 
-// Team columns take these colours in order, so neighbours are easy to tell apart.
-const TEAM_COLORS = [
-  { top: "border-t-red-500", head: "bg-red-500/15", text: "text-red-300" },
-  { top: "border-t-sky-500", head: "bg-sky-500/15", text: "text-sky-300" },
-  { top: "border-t-emerald-500", head: "bg-emerald-500/15", text: "text-emerald-300" },
-  { top: "border-t-violet-500", head: "bg-violet-500/15", text: "text-violet-300" },
-  { top: "border-t-amber-500", head: "bg-amber-500/15", text: "text-amber-300" },
-  { top: "border-t-pink-500", head: "bg-pink-500/15", text: "text-pink-300" },
-] as const;
+// The badge next to a team's name. Teams are named freely, so the icon goes by words in the name.
+const teamIcon = (name: string) =>
+  /castle|garrison/i.test(name)
+    ? { icon: Castle, badge: "bg-linear-to-br from-rose-400 to-red-600" }
+    : /turret|tower/i.test(name)
+      ? { icon: TowerControl, badge: "bg-linear-to-br from-sky-400 to-blue-600" }
+      : /counter|rally|attack/i.test(name)
+        ? { icon: Swords, badge: "bg-linear-to-br from-amber-300 to-orange-600" }
+        : { icon: Shield, badge: "bg-linear-to-br from-violet-400 to-indigo-600" };
 
 // Town Center badge: one colour per Truegold level, grey below Truegold.
 const levelColor = (level: number) =>
@@ -64,7 +65,7 @@ const formatPower = (n: number) => {
   return m >= 100 ? `${Math.round(m)}M` : `${m.toFixed(1)}M`;
 };
 
-export function AdminBattle({ password }: { password: string }) {
+export function AdminBattle({ password, onLogout }: { password: string; onLogout: () => void }) {
   const data = useQuery(api.kvk.battle.board, { password });
   const addTeam = useMutation(api.kvk.battle.addTeam);
   const updateTeam = useMutation(api.kvk.battle.updateTeam);
@@ -77,6 +78,7 @@ export function AdminBattle({ password }: { password: string }) {
   const clearPlayers = useMutation(api.kvk.battle.clearPlayers);
   const refresh = useAction(api.kvk.lookup.refreshRosters);
 
+  if (data === null) return <PasswordExpired onLogout={onLogout} />;
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   return (
     <BattleBoard
@@ -185,14 +187,11 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold">Castle battle</h2>
-          <p className="text-sm text-muted-foreground">
-            {swapping
-              ? `Swapping ${playerOf(swapping).name}. Tap the other player.`
-              : "Saturday, 12:00 to 17:00 UTC. Tap a player for options, or drag to move and swap."}
-          </p>
-        </div>
+        <p className={cn("text-sm", swapping ? "font-semibold text-warning" : "text-muted-foreground")}>
+          {swapping
+            ? `Swapping ${playerOf(swapping).name}. Tap the other player.`
+            : "Tap a player for options, or drag to move and swap."}
+        </p>
         {canEdit && (
           <div className="flex flex-wrap gap-2">
             {swapping && (
@@ -298,44 +297,43 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
           )}
           {/* Teams sit side by side and scroll sideways when they don't fit. */}
           <div className="relative flex items-start gap-2 overflow-x-auto pb-2">
-            {teams.map((t, i) => {
-              const color = TEAM_COLORS[i % TEAM_COLORS.length];
+            {teams.map((t) => {
+              const { icon: Icon, badge } = teamIcon(t.name);
               return (
                 <section
                   key={t._id}
-                  className={cn("flex w-72 shrink-0 flex-col gap-2 rounded-xl border border-t-4 bg-card p-2", color.top)}
+                  className="flex w-72 shrink-0 flex-col gap-2 rounded-xl border bg-card p-2"
                   {...dropOn((gameId) => void moveTo([gameId], t._id))}
                 >
-                  <div className={cn("flex flex-col gap-1.5 rounded-lg p-2", color.head)}>
-                    <Input
-                      key={t.name}
-                      aria-label="Team name"
-                      defaultValue={t.name}
-                      readOnly={!canEdit}
-                      maxLength={MAX_TEAM_NAME}
-                      className="h-9 border-transparent bg-transparent px-1 text-base font-bold dark:bg-transparent"
-                      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                      onBlur={(e) => {
-                        const input = e.currentTarget;
-                        const name = input.value.trim();
-                        if (!name) input.value = t.name;
-                        else if (name !== t.name) void run(() => actions.updateTeam(t._id, { name }));
-                      }}
-                    />
-                    <p className="flex items-center justify-between gap-2 px-1 font-mono text-xs">
-                    <span className="text-muted-foreground">
-                      {t.members.length}/{t.seats} players
-                    </span>
-                    <span className={cn("font-semibold", color.text)}>
-                      {formatPower(t.members.reduce((sum, m) => sum + playerOf(m).power, 0))} power
-                    </span>
-                  </p>
-                  <div className="mx-1 h-1.5 overflow-hidden rounded-full bg-black/30">
-                    <div
-                      className={cn("h-full rounded-full bg-current", color.text)}
-                      style={{ width: `${Math.min(100, (t.members.length / t.seats) * 100)}%` }}
-                    />
-                  </div>
+                  <div className="flex flex-col gap-2 border-b p-1 pb-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg text-white", badge)}>
+                        <Icon className="size-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <Input
+                          key={t.name}
+                          aria-label="Team name"
+                          defaultValue={t.name}
+                          readOnly={!canEdit}
+                          maxLength={MAX_TEAM_NAME}
+                          className="h-7 rounded-md border-transparent bg-transparent px-1 text-base font-bold dark:bg-transparent"
+                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                          onBlur={(e) => {
+                            const input = e.currentTarget;
+                            const name = input.value.trim();
+                            if (!name) input.value = t.name;
+                            else if (name !== t.name) void run(() => actions.updateTeam(t._id, { name }));
+                          }}
+                        />
+                        <p className="px-1 text-xs text-muted-foreground">
+                          <span className="font-semibold text-foreground">{t.members.length}</span> of {t.seats} players ·{" "}
+                          <span className="font-semibold text-foreground">
+                            {formatPower(t.members.reduce((sum, m) => sum + playerOf(m).power, 0))}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
                     <div className="flex items-center gap-1">
                       {canEdit && (
                         <label className="mr-auto flex items-center gap-1.5 px-1 text-xs text-muted-foreground">

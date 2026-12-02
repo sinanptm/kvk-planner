@@ -3,13 +3,15 @@
 import { api } from "@convex/_generated/api";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarCheck, CalendarDays, CircleCheck, Clock, Eye, EyeOff, KeyRound, Lock, LockOpen, Send, LogOut, X, Users, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarDays, Castle, CircleCheck, Clock, Eye, EyeOff, KeyRound, Lock, LockOpen, Send, LogOut, X, Users, type LucideIcon } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
-import { useState, type FormEvent } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -19,17 +21,49 @@ import { cn } from "@/lib/utils";
 import { AdminBattle } from "./admin-battle";
 import { AdminDay } from "./admin-day";
 import { ConfirmButton } from "./confirm-button";
+import { PasswordExpired } from "./password-expired";
 import { AdminMissing } from "./admin-missing";
 import { AdminPlayers } from "./admin-players";
 
 export type Dashboard = NonNullable<FunctionReturnType<typeof api.kvk.admin.dashboard>>;
 
 export function KvkAdmin() {
+  return (
+    <AdminShell title="KvK control room" description="Run sign-ups, assign turns and publish the schedule.">
+      {(password, onLogout) => <AdminDashboard password={password} onLogout={onLogout} />}
+    </AdminShell>
+  );
+}
+
+export function CastleAdmin() {
+  return (
+    <AdminShell title="Castle battle" description="Saturday, 12:00 to 17:00 UTC. Build the teams for the castle and turrets.">
+      {(password, onLogout) => <AdminBattle password={password} onLogout={onLogout} />}
+    </AdminShell>
+  );
+}
+
+const SECTIONS = [
+  { href: "/admin", label: "Appointments", icon: CalendarDays },
+  { href: "/admin/castle", label: "Castle battle", icon: Castle },
+] as const;
+
+// Page title, login and the switch between the admin's separate areas.
+function AdminShell({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: (password: string, onLogout: () => void) => ReactNode;
+}) {
+  const pathname = usePathname();
   const [password, setPassword] = useStoredString("kvk:adminPassword");
 
   return (
     <>
-      <PageHeader eyebrow="Admin" title="KvK control room" description="Run sign-ups, assign turns and publish the schedule.">
+      <PageHeader eyebrow="Admin" title={title} description={description}>
         {password && (
           <Button
             variant="outline"
@@ -41,8 +75,29 @@ export function KvkAdmin() {
           </Button>
         )}
       </PageHeader>
+      {password && (
+        <nav aria-label="Admin sections" className="grid grid-cols-2 gap-2 sm:flex">
+          {SECTIONS.map(({ href, label, icon: Icon }) => {
+            const on = pathname === href;
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={on ? "page" : undefined}
+                className={cn(
+                  "flex h-12 items-center justify-center gap-2 rounded-xl border px-5 text-sm font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  on ? "border-primary/60 bg-primary/15" : "bg-card text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon className={cn("size-4.5", on && "text-primary")} />
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+      )}
       {password === undefined ? null : password ? (
-        <AdminDashboard password={password} onLogout={() => setPassword(null)} />
+        children(password, () => setPassword(null))
       ) : (
         <AdminLogin onLogin={setPassword} />
       )}
@@ -99,7 +154,7 @@ function AdminLogin({ onLogin }: { onLogin: (password: string) => void }) {
   );
 }
 
-const ADMIN_TABS = ["d1", "d2", "d4", "players", "missing", "battle"] as const;
+const ADMIN_TABS = ["d1", "d2", "d4", "players", "missing"] as const;
 // Tabs share the width on phones and sit as a compact bar on wide screens.
 const TAB_CLASS = "flex-1 gap-1.5 lg:flex-none lg:px-6";
 
@@ -112,18 +167,7 @@ function AdminDashboard({ password, onLogout }: { password: string; onLogout: ()
   );
 
   if (data === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (data === null)
-    return (
-      <Card className="max-w-md">
-        <CardHeader>
-          <CardTitle>Password no longer valid</CardTitle>
-          <CardDescription>The admin password was changed. Log in again.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button onClick={onLogout}>Log in again</Button>
-        </CardContent>
-      </Card>
-    );
+  if (data === null) return <PasswordExpired onLogout={onLogout} />;
 
   return (
     <>
@@ -175,10 +219,6 @@ function AdminDashboard({ password, onLogout }: { password: string; onLogout: ()
           <TabsTrigger value="missing" className={TAB_CLASS}>
             Missing
           </TabsTrigger>
-          <TabsTrigger value="battle" className={TAB_CLASS}>
-            <span className="sm:hidden">Castle</span>
-            <span className="hidden sm:inline">Castle battle</span>
-          </TabsTrigger>
         </TabsList>
         {DAY_KEYS.map((day) => (
           <TabsContent key={day} value={day} className="mt-4">
@@ -190,9 +230,6 @@ function AdminDashboard({ password, onLogout }: { password: string; onLogout: ()
         </TabsContent>
         <TabsContent value="missing" className="mt-4">
           <AdminMissing password={password} />
-        </TabsContent>
-        <TabsContent value="battle" className="mt-4">
-          <AdminBattle password={password} />
         </TabsContent>
       </Tabs>
     </>

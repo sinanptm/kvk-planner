@@ -19,7 +19,7 @@ export function SiteNav() {
   return (
     <nav className="flex gap-0.5 rounded-xl bg-muted p-1 min-[360px]:gap-1">
       {LINKS.map(({ href, label, icon: Icon }) => {
-        const active = pathname === href;
+        const active = pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
         return (
           <Link
             key={href}
