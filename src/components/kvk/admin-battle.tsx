@@ -77,7 +77,7 @@ export function AdminBattle({ password }: { password: string }) {
   );
 }
 
-// One row per team, with everyone who is not in a team on the left.
+// One column per team, with everyone who is not in a team on the left.
 export function BattleBoard({ data, actions }: { data: Board; actions: BattleActions }) {
   const { canEdit, teams, players } = data;
   const [selected, setSelected] = useState<string[]>([]);
@@ -276,94 +276,97 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
               No teams yet.{canEdit && " Add the first one above."}
             </p>
           )}
-          {teams.map((t) => (
-            <section
-              key={t._id}
-              className="flex flex-col gap-3 rounded-xl border bg-card p-3 md:flex-row"
-              {...dropOn((gameId) => void moveTo([gameId], t._id))}
-            >
-              <div className="flex shrink-0 flex-col gap-1.5 md:w-48">
-                <Input
-                  key={t.name}
-                  aria-label="Team name"
-                  defaultValue={t.name}
-                  readOnly={!canEdit}
-                  maxLength={MAX_TEAM_NAME}
-                  className="h-9 border-transparent bg-transparent px-1 text-sm font-semibold dark:bg-transparent"
-                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                  onBlur={(e) => {
-                    const input = e.currentTarget;
-                    const name = input.value.trim();
-                    if (!name) input.value = t.name;
-                    else if (name !== t.name) void run(() => actions.updateTeam(t._id, { name }));
-                  }}
-                />
-                <p className="px-1 font-mono text-xs text-muted-foreground">
-                  {t.members.length}/{t.seats} · {formatPower(t.members.reduce((sum, m) => sum + playerOf(m).power, 0))}
-                </p>
-                <div className="flex items-center gap-1">
-                  {canEdit && (
-                    <label className="mr-auto flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-                      Seats
-                      <Input
-                        key={t.seats}
-                        type="number"
-                        min={1}
-                        max={MAX_SEATS}
-                        defaultValue={t.seats}
-                        className="h-8 w-16 px-2"
-                        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                        onBlur={(e) => {
-                          const input = e.currentTarget;
-                          const seats = Number(input.value);
-                          if (seats === t.seats) return;
-                          void run(async () => {
-                            try {
-                              await actions.updateTeam(t._id, { seats });
-                            } catch (err) {
-                              input.value = String(t.seats);
-                              throw err;
-                            }
-                          });
-                        }}
-                      />
-                    </label>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Copy the list of ${t.name}`}
-                    title="Copy list"
-                    disabled={t.members.length === 0}
-                    onClick={() => copyTeam(t)}
-                  >
-                    <ClipboardCopy />
-                  </Button>
-                  {canEdit && (
-                    <ConfirmButton
-                      title={`Delete ${t.name}?`}
-                      description="Its players go back to the list. This can't be undone."
-                      actionLabel="Delete team"
+          {/* Teams sit side by side and scroll sideways when they don't fit. */}
+          <div className="relative flex items-start gap-2 overflow-x-auto pb-2">
+            {teams.map((t) => (
+              <section
+                key={t._id}
+                className="flex w-52 shrink-0 flex-col gap-2 rounded-xl border bg-card p-2"
+                {...dropOn((gameId) => void moveTo([gameId], t._id))}
+              >
+                <div className="flex flex-col gap-1.5">
+                  <Input
+                    key={t.name}
+                    aria-label="Team name"
+                    defaultValue={t.name}
+                    readOnly={!canEdit}
+                    maxLength={MAX_TEAM_NAME}
+                    className="h-9 border-transparent bg-transparent px-1 text-sm font-semibold dark:bg-transparent"
+                    onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                    onBlur={(e) => {
+                      const input = e.currentTarget;
+                      const name = input.value.trim();
+                      if (!name) input.value = t.name;
+                      else if (name !== t.name) void run(() => actions.updateTeam(t._id, { name }));
+                    }}
+                  />
+                  <p className="px-1 font-mono text-xs text-muted-foreground">
+                    {t.members.length}/{t.seats} · {formatPower(t.members.reduce((sum, m) => sum + playerOf(m).power, 0))}
+                  </p>
+                  <div className="flex items-center gap-1">
+                    {canEdit && (
+                      <label className="mr-auto flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+                        Seats
+                        <Input
+                          key={t.seats}
+                          type="number"
+                          min={1}
+                          max={MAX_SEATS}
+                          defaultValue={t.seats}
+                          className="h-8 w-16 px-2"
+                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                          onBlur={(e) => {
+                            const input = e.currentTarget;
+                            const seats = Number(input.value);
+                            if (seats === t.seats) return;
+                            void run(async () => {
+                              try {
+                                await actions.updateTeam(t._id, { seats });
+                              } catch (err) {
+                                input.value = String(t.seats);
+                                throw err;
+                              }
+                            });
+                          }}
+                        />
+                      </label>
+                    )}
+                    <Button
                       variant="ghost"
                       size="icon-sm"
-                      onConfirm={() => run(() => actions.deleteTeam(t._id))}
+                      aria-label={`Copy the list of ${t.name}`}
+                      title="Copy list"
+                      disabled={t.members.length === 0}
+                      onClick={() => copyTeam(t)}
                     >
-                      <Trash2 />
-                      <span className="sr-only">Delete {t.name}</span>
-                    </ConfirmButton>
+                      <ClipboardCopy />
+                    </Button>
+                    {canEdit && (
+                      <ConfirmButton
+                        title={`Delete ${t.name}?`}
+                        description="Its players go back to the list. This can't be undone."
+                        actionLabel="Delete team"
+                        variant="ghost"
+                        size="icon-sm"
+                        onConfirm={() => run(() => actions.deleteTeam(t._id))}
+                      >
+                        <Trash2 />
+                        <span className="sr-only">Delete {t.name}</span>
+                      </ConfirmButton>
+                    )}
+                  </div>
+                </div>
+                <div className="flex min-w-0 flex-col gap-1">
+                  {t.members.map((m, i) => tile(playerOf(m), i + 1, i === 0, true))}
+                  {t.members.length === 0 && (
+                    <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
+                      No players yet. The first one leads.
+                    </p>
                   )}
                 </div>
-              </div>
-              <div className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] content-start gap-1">
-                {t.members.map((m, i) => tile(playerOf(m), i + 1, i === 0, true))}
-                {t.members.length === 0 && (
-                  <p className="col-span-full rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
-                    No players yet. The first one leads.
-                  </p>
-                )}
-              </div>
-            </section>
-          ))}
+              </section>
+            ))}
+          </div>
         </div>
       </div>
 
