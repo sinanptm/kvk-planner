@@ -1,8 +1,8 @@
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { action, internalAction, internalMutation, internalQuery, query, type ActionCtx } from "../_generated/server";
-import { canView, listPlayers, requireAdmin, settingsRow } from "../lib/data";
+import { action, internalAction, internalMutation, internalQuery, query, type ActionCtx, type QueryCtx } from "../_generated/server";
+import { canView, listPlayers, requireAdmin } from "../lib/data";
 import { ALLIANCES, KINGDOM_ID } from "../lib/kvk";
 import { searchPlayers } from "../lib/search";
 import { rosterMemberValidator } from "../schema";
@@ -222,81 +222,159 @@ async function fetchRosters(ctx: ActionCtx) {
     return { updated, failed };
 }
 
-// "Update from game" on the admin page.
+// "Update from game" and the daily refresh. Skipped (no API call) while one is already going on, so
+// pressing the button again and again costs nothing.
+async function refreshAll(ctx: ActionCtx): Promise<RefreshResult> {
+  const skipped: RefreshResult["skipped"] | null = await ctx.runMutation(internal.kvk.lookup.claimRefresh, {});
+  if (skipped) return { updated: [], failed: [], skipped };
+  const result = await fetchRosters(ctx);
+  // Nothing answered: the API is down or its limit is used up.
+  if (result.updated.length === 0) return result;
+  const loadingScores: boolean = await ctx.runMutation(internal.kvk.lookup.startMystic, {});
+  return { ...result, loadingScores };
+}
+
+const refreshResult = v.object({
+  updated: v.array(v.string()),
+  failed: v.array(v.string()),
+  // Why nothing was done: scores are still loading, or the lists were updated a moment ago.
+  skipped: v.optional(v.union(v.literal("scores"), v.literal("recent"))),
+  // Whether a round of loading Mystic Trial scores began.
+  loadingScores: v.optional(v.boolean()),
+});
+type RefreshResult = Infer<typeof refreshResult>;
+
 export const refreshRosters = action({
   args: { password: v.string() },
-  returns: v.object({ updated: v.array(v.string()), failed: v.array(v.string()) }),
-  handler: async (ctx, { password }) => {
+  returns: refreshResult,
+  handler: async (ctx, { password }): Promise<RefreshResult> => {
     requireAdmin(password);
-    const result = await fetchRosters(ctx);
-    await ctx.runMutation(internal.kvk.lookup.startMystic, {});
-    return result;
+    return await refreshAll(ctx);
   },
 });
 
-// Daily refresh (see crons.ts): 8 API calls a day keep the member lists current.
+// Daily refresh (see crons.ts): keeps the member lists and Mystic Trial scores current.
 export const refreshRostersDaily = internalAction({
   args: {},
   handler: async (ctx) => {
-    await fetchRosters(ctx);
-    await ctx.runMutation(internal.kvk.lookup.startMystic, {});
+    await refreshAll(ctx);
     return null;
   },
 });
 
 // ---- Mystic Trial scores (castle battle) ----
 // Only the full member lists have everyone's score. Such a call uses a whole minute of the API limit
-// (and one daily request per member), so the alliances are fetched one by one, about a minute apart.
+// (and one daily request per member), so the alliances are fetched one by one, with a pause after each.
+// One round runs at a time. Its state is the mysticRound row: `left` is who still has to be fetched (empty
+// when no round is running) and `step` counts the fetches, so a late answer is never counted twice.
 
 const MYSTIC_GAP_MS = 65_000;
+// A fetch that has not answered by then counts as failed.
+const MYSTIC_TIMEOUT_MS = 3 * 60 * 1000;
+// Newer scores are not fetched again: a full round is 660 of the 5,000 daily requests.
+const MYSTIC_FRESH_MS = 4 * 60 * 60 * 1000;
+// Pause before another round when some alliances failed.
+const MYSTIC_RETRY_MS = 15 * 60 * 1000;
+const ROSTER_GAP_MS = 60_000;
 
-// Starts a round unless one started recently: a round takes about 8 minutes and 660 of the 5,000 daily requests.
+const mysticRow = (ctx: QueryCtx) => ctx.db.query("mysticRound").first();
+
+// Lets one refresh through at a time. Null when the caller may go ahead.
+export const claimRefresh = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const row = await mysticRow(ctx);
+    const now = Date.now();
+    if (row && row.left.length > 0) return "scores" as const;
+    if (row && now - row.rosterAt < ROSTER_GAP_MS) return "recent" as const;
+    if (row) await ctx.db.patch("mysticRound", row._id, { rosterAt: now });
+    else await ctx.db.insert("mysticRound", { left: [], retried: [], total: 0, step: 0, rosterAt: now });
+    return null;
+  },
+});
+
+// Starts a round for the alliances without recent scores, unless one is running or just ended.
 export const startMystic = internalMutation({
   args: {},
   handler: async (ctx) => {
-    const row = await settingsRow(ctx);
+    const [row, saved] = await Promise.all([mysticRow(ctx), ctx.db.query("mysticScores").take(ALLIANCES.length)]);
     const now = Date.now();
-    if (row.mysticStartedAt !== undefined && now - row.mysticStartedAt < 60 * 60 * 1000) return null;
-    await ctx.db.patch("settings", row._id, { mysticStartedAt: now });
-    await ctx.scheduler.runAfter(MYSTIC_GAP_MS, internal.kvk.lookup.fetchMystic, { index: 0 });
+    if (!row || row.left.length > 0) return false;
+    if (row.endedAt !== undefined && now - row.endedAt < MYSTIC_RETRY_MS) return false;
+    const fetchedAt = new Map(saved.map((x) => [x.alliance, x.fetchedAt ?? 0]));
+    const left = ALLIANCES.filter((tag) => now - (fetchedAt.get(tag) ?? 0) >= MYSTIC_FRESH_MS);
+    if (left.length === 0) return false;
+    await ctx.db.patch("mysticRound", row._id, { left: [...left], retried: [], total: left.length });
+    await ctx.scheduler.runAfter(MYSTIC_GAP_MS, internal.kvk.lookup.nextMystic, {});
+    return true;
+  },
+});
+
+// Fetches the next alliance, and makes sure the round goes on even if that fetch never answers.
+export const nextMystic = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const row = await mysticRow(ctx);
+    if (!row || row.left.length === 0) return null;
+    const step = row.step + 1;
+    await ctx.db.patch("mysticRound", row._id, { step });
+    await ctx.scheduler.runAfter(0, internal.kvk.lookup.fetchMystic, { step, alliance: row.left[0] });
+    await ctx.scheduler.runAfter(MYSTIC_TIMEOUT_MS, internal.kvk.lookup.finishMystic, { step, scores: null });
     return null;
   },
 });
 
 export const fetchMystic = internalAction({
-  args: { index: v.number() },
-  handler: async (ctx, { index }) => {
-    const tag = ALLIANCES[index];
-    if (!tag) return null;
-    if (index + 1 < ALLIANCES.length)
-      await ctx.scheduler.runAfter(MYSTIC_GAP_MS, internal.kvk.lookup.fetchMystic, { index: index + 1 });
-    // A failed alliance keeps its old scores until the next round.
-    const res = await callApi(`/alliances/${KINGDOM_ID}/${tag}?include=info,members_full&wait=50`, 75_000);
-    const raw = asRecord(res.body).members;
-    if (res.status !== 200 || !Array.isArray(raw)) {
-      console.error(`Mystic Trial scores of ${tag} not loaded (status ${res.status})`);
-      return null;
+  args: { step: v.number(), alliance: v.string() },
+  handler: async (ctx, { step, alliance }) => {
+    let scores: { gameId: string; score: number }[] | null = null;
+    try {
+      const res = await callApi(`/alliances/${KINGDOM_ID}/${alliance}?include=info,members_full&wait=50`, 75_000);
+      const raw = asRecord(res.body).members;
+      if (res.status === 200 && Array.isArray(raw)) {
+        scores = raw
+          .map((m) => {
+            const r = asRecord(m);
+            return { gameId: asString(r.governor_id), score: asNumber(asRecord(r.ranks).mystic_trial) };
+          })
+          .filter((x) => x.gameId && x.score > 0);
+      }
+      if (!scores?.length) console.error(`Mystic Trial scores of ${alliance} not loaded (status ${res.status})`);
+    } catch (err) {
+      console.error(`Mystic Trial scores of ${alliance} not loaded`, err);
     }
-    const scores = raw
-      .map((m) => {
-        const r = asRecord(m);
-        return { gameId: asString(r.governor_id), score: asNumber(asRecord(r.ranks).mystic_trial) };
-      })
-      .filter((x) => x.gameId && x.score > 0);
-    await ctx.runMutation(internal.kvk.lookup.storeMystic, { alliance: tag, scores });
+    await ctx.runMutation(internal.kvk.lookup.finishMystic, { step, scores: scores?.length ? scores : null });
     return null;
   },
 });
 
-export const storeMystic = internalMutation({
-  args: { alliance: v.string(), scores: v.array(v.object({ gameId: v.string(), score: v.number() })) },
-  handler: async (ctx, { alliance, scores }) => {
-    const existing = await ctx.db
-      .query("mysticScores")
-      .withIndex("by_alliance", (q) => q.eq("alliance", alliance))
-      .unique();
-    if (existing) await ctx.db.patch("mysticScores", existing._id, { scores });
-    else await ctx.db.insert("mysticScores", { alliance, scores });
+// Saves one alliance's scores and moves on. A failed alliance is tried once more at the end of the round,
+// then keeps its old scores.
+export const finishMystic = internalMutation({
+  args: { step: v.number(), scores: v.nullable(v.array(v.object({ gameId: v.string(), score: v.number() }))) },
+  handler: async (ctx, { step, scores }) => {
+    const row = await mysticRow(ctx);
+    if (!row || row.step !== step || row.left.length === 0) return null;
+    const [alliance, ...rest] = row.left;
+    if (scores) {
+      const existing = await ctx.db
+        .query("mysticScores")
+        .withIndex("by_alliance", (q) => q.eq("alliance", alliance))
+        .unique();
+      const fields = { scores, fetchedAt: Date.now() };
+      if (existing) await ctx.db.patch("mysticScores", existing._id, fields);
+      else await ctx.db.insert("mysticScores", { alliance, ...fields });
+    }
+    const again = !scores && !row.retried.includes(alliance);
+    const left = again ? [...rest, alliance] : rest;
+    await ctx.db.patch("mysticRound", row._id, {
+      // Closes this step: whichever of the answer and the timeout comes second is ignored.
+      step: step + 1,
+      left,
+      retried: again ? [...row.retried, alliance] : row.retried,
+      ...(left.length === 0 && { endedAt: Date.now() }),
+    });
+    if (left.length > 0) await ctx.scheduler.runAfter(MYSTIC_GAP_MS, internal.kvk.lookup.nextMystic, {});
     return null;
   },
 });

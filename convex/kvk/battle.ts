@@ -48,8 +48,14 @@ export const board = query({
   args: { password: v.string() },
   handler: async (ctx, { password }) => {
     if (!canView(password)) return null;
-    const [teams, members] = await Promise.all([listTeams(ctx), listMembers(ctx)]);
+    const [teams, members, round] = await Promise.all([
+      listTeams(ctx),
+      listMembers(ctx),
+      ctx.db.query("mysticRound").first(),
+    ]);
     return {
+      // Set while Mystic Trial scores are loading: how many alliances are done.
+      loading: round && round.left.length > 0 ? { done: round.total - round.left.length, total: round.total } : null,
       canEdit: isAdmin(password),
       teams: teams.map(({ _id, name, seats, members }) => ({ _id, name, seats, members })),
       players: members,

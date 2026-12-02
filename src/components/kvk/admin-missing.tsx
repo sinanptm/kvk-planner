@@ -8,7 +8,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { copyText, errorMessage } from "@/lib/client";
+import { copyText, errorMessage, refreshToast } from "@/lib/client";
 import { ALLIANCES, ALLIANCE_STYLES, tcLabel } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
 import { AllianceTag } from "./alliance-tag";
@@ -60,8 +60,7 @@ export function AdminMissing({ password }: { password: string }) {
     setBusy(true);
     try {
       const res = await refresh({ password });
-      if (res.failed.length) toast.error(`Couldn't update ${res.failed.join(", ")}. Try again in a minute.`);
-      else toast.success("Alliance member lists updated.");
+      refreshToast(res);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {

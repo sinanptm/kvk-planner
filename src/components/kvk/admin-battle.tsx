@@ -11,7 +11,7 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "rea
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { copyText, errorMessage } from "@/lib/client";
+import { copyText, errorMessage, refreshToast } from "@/lib/client";
 import { ALLIANCES, ALLIANCE_STYLES, searchPlayers, tcLabelFull } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
 import { AllianceTag } from "./alliance-tag";
@@ -33,7 +33,7 @@ export type BattleActions = {
   deleteTeam: (teamId: TeamId) => Promise<unknown>;
   saveLayout: (draft: Draft) => Promise<unknown>;
   setLocked: (gameId: string, locked: boolean) => Promise<unknown>;
-  refresh: () => Promise<{ failed: string[] }>;
+  refresh: () => Promise<Parameters<typeof refreshToast>[0]>;
 };
 
 // Moves show at once and are saved together after this pause, so moving someone around costs one save.
@@ -293,17 +293,15 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
             <Button
               variant="outline"
               className="h-10"
-              disabled={busy}
+              disabled={busy || !!data.loading}
               onClick={() =>
                 run(async () => {
-                  const { failed } = await actions.refresh();
-                  if (failed.length) toast.error(`Couldn't update ${failed.join(", ")}. Try again in a minute.`);
-                  else toast.success("Member lists updated. Mystic Trial scores follow over about 10 minutes.");
+                  refreshToast(await actions.refresh());
                 })
               }
             >
-              <RefreshCw data-icon="inline-start" className={cn(busy && "animate-spin")} />
-              Update from game
+              <RefreshCw data-icon="inline-start" className={cn((busy || data.loading) && "animate-spin")} />
+              {data.loading ? `Loading scores ${data.loading.done}/${data.loading.total}` : "Update from game"}
             </Button>
             <ConfirmButton
               title="Clear all teams?"

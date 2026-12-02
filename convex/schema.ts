@@ -76,7 +76,20 @@ export default defineSchema({
   mysticScores: defineTable({
     alliance: v.string(),
     scores: v.array(v.object({ gameId: v.string(), score: v.number() })),
+    fetchedAt: v.optional(v.number()),
   }).index("by_alliance", ["alliance"]),
+
+  // Single row: the round of loading Mystic Trial scores (see lookup.ts).
+  mysticRound: defineTable({
+    // Alliances still to fetch, next one first. Empty when no round is running.
+    left: v.array(v.string()),
+    retried: v.array(v.string()),
+    total: v.number(),
+    step: v.number(),
+    endedAt: v.optional(v.number()),
+    // When "Update from game" last began.
+    rosterAt: v.number(),
+  }),
 
   // Castle battle (Saturday of KvK). Teams are made by the admin; members are game IDs in seat order,
   // and the first one leads. A player is in at most one team.
@@ -104,7 +117,5 @@ export default defineSchema({
     schedulePublished: v.boolean(),
     // Day 1 of KvK prep as "YYYY-MM-DD" (UTC). Day 2 and Day 4 follow from it.
     startDate: v.optional(v.string()),
-    // When the last round of loading Mystic Trial scores began.
-    mysticStartedAt: v.optional(v.number()),
   }),
 });

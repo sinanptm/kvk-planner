@@ -57,3 +57,12 @@ export function useStoredString(key: string) {
   );
   return [value, setValue] as const;
 }
+
+// What "Update from game" did, in words.
+export function refreshToast(res: { failed: string[]; skipped?: "scores" | "recent"; loadingScores?: boolean }) {
+  if (res.skipped === "scores") toast.info("Mystic Trial scores are still loading. Try again when they are done.");
+  else if (res.skipped === "recent") toast.info("Already updated a moment ago.");
+  else if (res.failed.length) toast.error(`Couldn't update ${res.failed.join(", ")}. Try again in a minute.`);
+  else if (res.loadingScores) toast.success("Member lists updated. Mystic Trial scores follow over about 10 minutes.");
+  else toast.success("Member lists updated. Mystic Trial scores are already recent.");
+}
