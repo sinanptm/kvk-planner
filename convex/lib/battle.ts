@@ -1,13 +1,9 @@
 // Pure castle battle team logic, shared by Convex functions and the browser.
 
-// The castle can be fought over 12:00-17:00 UTC on Saturday.
-export const BATTLE_HOURS = [12, 13, 14, 15, 16] as const;
 export const DEFAULT_SEATS = 15;
 export const MAX_SEATS = 100;
 export const MAX_TEAMS = 50;
 export const MAX_TEAM_NAME = 40;
-// Auto-fill skips players known to be online for fewer hours than this.
-export const MIN_HOURS = 3;
 
 type Seated = { _id: string; seats: number; members: string[] };
 const NOBODY: ReadonlySet<string> = new Set();
@@ -49,14 +45,14 @@ export function swapPlayers<T extends Seated>(teams: T[], a: string, b: string) 
 // Strongest free player first, each to the weakest team that still has a seat, so teams stay even.
 export function fillTeams<T extends Seated>(
   teams: T[],
-  players: { gameId: string; power: number; hours: number[] | null; locked: boolean }[],
+  players: { gameId: string; power: number; locked: boolean }[],
 ) {
   const power = new Map(players.map((p) => [p.gameId, p.power]));
   const taken = new Set(teams.flatMap((t) => t.members));
   const totals = new Map(teams.map((t) => [t._id, t.members.reduce((sum, m) => sum + (power.get(m) ?? 0), 0)]));
   const next = teams.map((t) => ({ ...t, members: [...t.members] }));
   const free = players
-    .filter((p) => !taken.has(p.gameId) && !p.locked && (p.hours === null || p.hours.length >= MIN_HOURS))
+    .filter((p) => !taken.has(p.gameId) && !p.locked)
     .sort((a, b) => b.power - a.power);
   let added = 0;
   for (const p of free) {

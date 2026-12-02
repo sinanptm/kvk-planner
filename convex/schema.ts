@@ -80,11 +80,9 @@ export default defineSchema({
     members: v.array(v.string()),
   }),
 
-  // What the admin noted about a player for the castle battle. Hours are the UTC hours they are
-  // online (12-16); missing means not known yet, empty means not available.
+  // What the admin noted about a player for the castle battle.
   battlePlayers: defineTable({
     gameId: v.string(),
-    hours: v.optional(v.array(v.number())),
     // Stays where they are (in their team, or out of teams): moves, swaps and auto-fill skip them.
     locked: v.optional(v.boolean()),
   }).index("by_gameId", ["gameId"]),

@@ -2,7 +2,7 @@
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { BATTLE_HOURS, DEFAULT_SEATS, MAX_SEATS, MAX_TEAM_NAME } from "@convex/lib/battle";
+import { DEFAULT_SEATS, MAX_SEATS, MAX_TEAM_NAME } from "@convex/lib/battle";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ClipboardCopy, Lock, Plus, RefreshCw, Search, Trash2, Wand2, X } from "lucide-react";
@@ -31,7 +31,6 @@ export type BattleActions = {
   swap: (a: string, b: string) => Promise<unknown>;
   makeLeader: (teamId: TeamId, gameId: string) => Promise<unknown>;
   setLocked: (gameId: string, locked: boolean) => Promise<unknown>;
-  setHours: (gameId: string, hours: number[]) => Promise<unknown>;
   autoFill: (alliances: string[]) => Promise<{ added: number }>;
   clearPlayers: () => Promise<unknown>;
   refresh: () => Promise<{ failed: string[] }>;
@@ -45,13 +44,6 @@ const formatPower = (n: number) => {
   return m >= 100 ? `${Math.round(m)}M` : `${m.toFixed(1)}M`;
 };
 
-const availability = (hours: number[] | null) => {
-  if (hours === null) return "Availability not set";
-  if (hours.length === 0) return "Not available";
-  if (hours.length === BATTLE_HOURS.length) return "Online the whole battle";
-  return `Online at ${hours.map((h) => `${h}:00`).join(", ")} UTC`;
-};
-
 export function AdminBattle({ password }: { password: string }) {
   const data = useQuery(api.kvk.battle.board, { password });
   const addTeam = useMutation(api.kvk.battle.addTeam);
@@ -61,7 +53,6 @@ export function AdminBattle({ password }: { password: string }) {
   const swap = useMutation(api.kvk.battle.swap);
   const makeLeader = useMutation(api.kvk.battle.makeLeader);
   const setLocked = useMutation(api.kvk.battle.setLocked);
-  const setHours = useMutation(api.kvk.battle.setHours);
   const autoFill = useMutation(api.kvk.battle.autoFill);
   const clearPlayers = useMutation(api.kvk.battle.clearPlayers);
   const refresh = useAction(api.kvk.lookup.refreshRosters);
@@ -78,7 +69,6 @@ export function AdminBattle({ password }: { password: string }) {
         swap: (a, b) => swap({ password, a, b }),
         makeLeader: (teamId, gameId) => makeLeader({ password, teamId, gameId }),
         setLocked: (gameId, locked) => setLocked({ password, gameId, locked }),
-        setHours: (gameId, hours) => setHours({ password, gameId, hours }),
         autoFill: (alliances) => autoFill({ password, alliances }),
         clearPlayers: () => clearPlayers({ password }),
         refresh: () => refresh({ password }),
@@ -103,7 +93,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   const byId = new Map(players.map((p) => [p.gameId, p]));
   // Someone in a team who has since left our alliances.
   const playerOf = (gameId: string): Player =>
-    byId.get(gameId) ?? { gameId, name: `Left (${gameId})`, alliance: "", tcLevel: 0, power: 0, kills: 0, hours: null, locked: false };
+    byId.get(gameId) ?? { gameId, name: `Left (${gameId})`, alliance: "", tcLevel: 0, power: 0, kills: 0, locked: false };
   const rank = new Map(players.map((p, i) => [p.gameId, i + 1]));
   const teamOf = new Map(teams.flatMap((t) => t.members.map((m) => [m, t] as const)));
 
@@ -391,7 +381,6 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
           }}
           onLeader={(teamId, gameId) => void run(() => actions.makeLeader(teamId, gameId))}
           onLocked={(gameId, locked) => void run(() => actions.setLocked(gameId, locked))}
-          onHours={(gameId, hours) => void run(() => actions.setHours(gameId, hours))}
           onClose={() => setSelected([])}
         />
       )}
@@ -454,7 +443,7 @@ function PlayerTile({
       draggable={draggable}
       onDragStart={(e) => e.dataTransfer.setData("text/plain", p.gameId)}
       onClick={onTap}
-      title={`${p.name} · ${availability(p.hours)}`}
+      title={p.name}
       className={cn(
         "flex min-h-13 min-w-0 shrink-0 flex-col justify-center gap-0.5 rounded-lg border px-2 py-1 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         active ? "border-primary bg-primary/20" : "bg-muted/40 hover:bg-muted",
@@ -486,7 +475,6 @@ function SelectionBar({
   onSwap,
   onLeader,
   onLocked,
-  onHours,
   onClose,
 }: {
   players: Player[];
@@ -498,7 +486,6 @@ function SelectionBar({
   onSwap: (gameId: string) => void;
   onLeader: (teamId: TeamId, gameId: string) => void;
   onLocked: (gameId: string, locked: boolean) => void;
-  onHours: (gameId: string, hours: number[]) => void;
   onClose: () => void;
 }) {
   const one = players.length === 1 ? players[0] : null;
@@ -513,10 +500,9 @@ function SelectionBar({
           {one && (
             <span className="text-muted-foreground">
               {" "}
-              · {one.tcLevel ? tcLabel(one.tcLevel) : "—"} · {formatPower(one.power)} power ·{" "}
+              · {one.tcLevel ? tcLabel(one.tcLevel) : "—"} · {formatPower(one.power)} power
               {/* The game reports kills for some players only. */}
-              {one.kills > 0 && `${one.kills.toLocaleString("en-US")} kills · `}
-              {availability(one.hours)}
+              {one.kills > 0 && ` · ${one.kills.toLocaleString("en-US")} kills`}
             </span>
           )}
         </p>
@@ -561,32 +547,6 @@ function SelectionBar({
           <Button variant="outline" size="sm" disabled={busy} onClick={() => onMove(null)}>
             Take out
           </Button>
-        )}
-        {one && canEdit && (
-          <div className="flex flex-wrap items-center gap-1 sm:ml-auto">
-            <span className="text-xs text-muted-foreground">Online (UTC)</span>
-            {BATTLE_HOURS.map((h) => {
-              const on = one.hours?.includes(h) ?? false;
-              return (
-                <Button
-                  key={h}
-                  size="sm"
-                  variant={on ? "default" : "outline"}
-                  aria-pressed={on}
-                  disabled={busy}
-                  onClick={() => onHours(one.gameId, on ? one.hours!.filter((x) => x !== h) : [...(one.hours ?? []), h])}
-                >
-                  {h}:00
-                </Button>
-              );
-            })}
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => onHours(one.gameId, [...BATTLE_HOURS])}>
-              All
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => onHours(one.gameId, [])}>
-              Away
-            </Button>
-          </div>
         )}
       </div>
     </div>

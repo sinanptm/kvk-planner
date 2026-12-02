@@ -2,7 +2,6 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import {
-  BATTLE_HOURS,
   DEFAULT_SEATS,
   MAX_SEATS,
   MAX_TEAMS,
@@ -39,7 +38,6 @@ async function listMembers(ctx: QueryCtx) {
             tcLevel: m.tcLevel,
             power: m.power ?? 0,
             kills: m.kills ?? 0,
-            hours: note?.hours ?? null,
             locked: note?.locked ?? false,
           },
         ] as const;
@@ -86,12 +84,6 @@ const noteFor = (ctx: QueryCtx, gameId: string) =>
     .query("battlePlayers")
     .withIndex("by_gameId", (q) => q.eq("gameId", gameId))
     .unique();
-
-async function saveNote(ctx: MutationCtx, gameId: string, fields: { hours?: number[]; locked?: boolean }) {
-  const note = await noteFor(ctx, gameId);
-  if (note) await ctx.db.patch("battlePlayers", note._id, fields);
-  else await ctx.db.insert("battlePlayers", { gameId, ...fields });
-}
 
 async function lockedIds(ctx: QueryCtx) {
   const notes = await ctx.db.query("battlePlayers").take(MAX_PLAYERS);
@@ -176,16 +168,9 @@ export const setLocked = mutation({
   args: { password: v.string(), gameId: v.string(), locked: v.boolean() },
   handler: async (ctx, { password, gameId, locked }) => {
     requireAdmin(password);
-    await saveNote(ctx, gameId, { locked });
-    return null;
-  },
-});
-
-export const setHours = mutation({
-  args: { password: v.string(), gameId: v.string(), hours: v.array(v.number()) },
-  handler: async (ctx, { password, gameId, hours }) => {
-    requireAdmin(password);
-    await saveNote(ctx, gameId, { hours: BATTLE_HOURS.filter((h) => hours.includes(h)) });
+    const note = await noteFor(ctx, gameId);
+    if (note) await ctx.db.patch("battlePlayers", note._id, { locked });
+    else await ctx.db.insert("battlePlayers", { gameId, locked });
     return null;
   },
 });
