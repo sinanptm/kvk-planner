@@ -48,10 +48,12 @@ export function AdminOverview() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-3 xl:grid-cols-3">
-        <SignupsBanner password={password} data={data} />
+      <div className="grid gap-3 xl:grid-cols-2">
+        <div className="flex flex-col gap-3">
+          <SignupsBanner password={password} data={data} />
+          <EventDates password={password} data={data} />
+        </div>
         <PlayerPageCard password={password} data={data} />
-        <EventDates password={password} data={data} />
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat icon={Users} label="Players signed up" shortLabel="Players" value={data.players.length} />
@@ -165,7 +167,7 @@ function SignupsBanner({ password, data }: { password: string; data: Dashboard }
   return (
     <div
       className={cn(
-        "flex h-full flex-col gap-3 rounded-xl border p-4",
+        "flex flex-col gap-3 rounded-xl border p-4",
         open ? "border-success/40 bg-success/10" : "border-destructive/40 bg-destructive/10",
       )}
     >
@@ -388,31 +390,41 @@ function EventDates({ password, data }: { password: string; data: Dashboard }) {
   };
 
   return (
-    <Card size="sm" className="h-full justify-center">
-      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center xl:flex-col xl:items-stretch 2xl:flex-row 2xl:items-center">
-        <div className="flex flex-1 items-center gap-3">
+    <Card size="sm" className="flex-1">
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
             <CalendarDays className="size-5" />
           </span>
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="font-semibold">KvK prep dates</p>
             <p className="text-sm text-muted-foreground">
-              {startDate
-                ? DAY_KEYS.map((day) => `${DAYS[day].label}: ${dayDate(startDate, day)}`).join(" · ")
-                : "Not set. Players won\u2019t see dates yet."}
+              {startDate ? "Players see these next to each day." : "Not set. Players won\u2019t see dates yet."}
             </p>
           </div>
+          <Label className="flex items-center gap-2 text-sm whitespace-nowrap text-muted-foreground">
+            Day 1
+            <Input
+              type="date"
+              className="h-10 w-44 [color-scheme:dark]"
+              defaultValue={startDate ?? ""}
+              key={startDate ?? ""}
+              onChange={(e) => void save(e.target.value)}
+            />
+          </Label>
         </div>
-        <Label className="flex items-center gap-2 text-sm whitespace-nowrap text-muted-foreground">
-          Day 1
-          <Input
-            type="date"
-            className="h-10 flex-1 [color-scheme:dark] sm:w-44 sm:flex-none"
-            defaultValue={startDate ?? ""}
-            key={startDate ?? ""}
-            onChange={(e) => void save(e.target.value)}
-          />
-        </Label>
+        {startDate && (
+          <div className="grid grid-cols-3 gap-2">
+            {DAY_KEYS.map((day) => (
+              <div key={day} className="rounded-lg bg-muted/60 px-3 py-2">
+                <p className="text-xs text-muted-foreground">
+                  {DAYS[day].label} · {DAYS[day].title}
+                </p>
+                <p className="text-sm font-semibold">{dayDate(startDate, day)}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </CardContent>
     </Card>
   );
