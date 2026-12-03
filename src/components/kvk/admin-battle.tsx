@@ -2,11 +2,11 @@
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { MAX_SEATS, MAX_TEAM_NAME, TEAM_POSITIONS, fillTeams, isRatio, movePlayers, swapPlayers, type Ratio } from "@convex/lib/battle";
+import { MAX_SEATS, MAX_TEAM_NAME, fillTeams, movePlayers, swapPlayers, type Ratio } from "@convex/lib/battle";
 import { HEROES, HERO_BY_ID } from "@convex/lib/heroes";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarOff, Castle, ClipboardCopy, Crown, Lock, LockOpen, Plus, RefreshCw, Search, Shield, ShieldPlus, Sparkles, Swords, TowerControl, Trash2, UserRoundCog, Wand2, X } from "lucide-react";
+import { CalendarOff, Castle, ClipboardCopy, Crown, Lock, LockOpen, Plus, RefreshCw, Search, Settings2, Shield, ShieldPlus, Sparkles, Swords, TowerControl, Trash2, UserRoundCog, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseAsArrayOf, parseAsStringLiteral, useQueryState } from "nuqs";
@@ -19,6 +19,7 @@ import { copyText, errorMessage, refreshToast } from "@/lib/client";
 import { ALLIANCES, ALLIANCE_STYLES, searchPlayers, tcLabelFull } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
 import { HeroPortrait } from "./hero-portrait";
+import { TeamSettingsDialog, TeamSummary } from "./team-settings";
 import { AllianceTag } from "./alliance-tag";
 import { ConfirmButton } from "./confirm-button";
 import { PasswordExpired } from "./password-expired";
@@ -40,9 +41,9 @@ export type BattleActions = {
       name?: string;
       seats?: number | null;
       locked?: boolean;
-      ratio?: Ratio | null;
+      rallyRatio?: Ratio | null;
+      garrisonRatio?: Ratio | null;
       alliance?: string | null;
-      position?: string | null;
     },
   ) => Promise<unknown>;
   deleteTeam: (teamId: TeamId) => Promise<unknown>;
@@ -59,11 +60,6 @@ export type BattleActions = {
 
 type HeroKind = "rally" | "garrison";
 
-const RATIO_PARTS: { key: keyof Ratio; short: string; label: string; color: string; text: string }[] = [
-  { key: "infantry", short: "Inf", label: "Infantry", color: "bg-sky-500", text: "text-sky-300" },
-  { key: "cavalry", short: "Cav", label: "Cavalry", color: "bg-amber-500", text: "text-amber-300" },
-  { key: "archer", short: "Arc", label: "Archer", color: "bg-emerald-500", text: "text-emerald-300" },
-];
 
 const ratioText = (r: Ratio) => `${r.infantry}/${r.cavalry}/${r.archer} (Inf/Cav/Arc)`;
 const heroName = (id: string | null) => (id ? (HERO_BY_ID.get(id)?.name ?? id) : null);
@@ -225,6 +221,8 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   const [swapping, setSwapping] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
+  // The team whose settings dialog is open.
+  const [settingsFor, setSettingsFor] = useState<TeamId | null>(null);
   const [alliances, setAlliances] = useQueryState(
     "alliances",
     parseAsArrayOf(parseAsStringLiteral(ALLIANCES)).withDefault([]),
@@ -344,11 +342,12 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
     },
   });
 
-  const tile = (p: Player, number: number, leader: boolean, swapOnDrop: boolean, showHeroes = false) => (
+  const tile = (p: Player, number: number, leader: boolean, swapOnDrop: boolean, team?: Team) => (
     <PlayerTile
       key={p.gameId}
       player={p}
-      showHeroes={showHeroes}
+      showHeroes={!!team}
+      moveTo={team?.alliance && p.alliance && p.alliance !== team.alliance ? team.alliance : null}
       number={number}
       leader={leader}
       active={selected.includes(p.gameId) || swapping === p.gameId}
@@ -363,13 +362,16 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
     copyText(
       [
         t.name,
-        ...(t.ratio ? [`Troops: ${ratioText(t.ratio)}`] : []),
+        ...(t.alliance ? [`Host alliance: ${t.alliance}`] : []),
+        ...(t.rallyRatio ? [`Rally troops: ${ratioText(t.rallyRatio)}`] : []),
+        ...(t.garrisonRatio ? [`Garrison troops: ${ratioText(t.garrisonRatio)}`] : []),
         ...t.members.map((m, i) => {
           const p = playerOf(m);
           const heroes = [
             p.rallyHero && `rally ${heroName(p.rallyHero)}`,
             p.garrisonHero && `garrison ${heroName(p.garrisonHero)}`,
           ].filter(Boolean);
+          if (t.alliance && p.alliance && p.alliance !== t.alliance) heroes.unshift(`move to ${t.alliance}`);
           return `${i + 1}. ${p.name}${i === 0 ? " (leader)" : ""}${heroes.length ? ` — ${heroes.join(", ")}` : ""}`;
         }),
       ].join("\n"),
@@ -394,7 +396,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                 "flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium",
                 data.published ? "border-success/50 bg-success/10 text-success" : "text-muted-foreground",
               )}
-              title="Players see their team, position, troop ratio and heroes when they open their game ID on the sign-up page."
+              title="Players see their team, host alliance, troop ratios and heroes when they open their game ID on the sign-up page."
             >
               <Switch
                 checked={data.published}
@@ -649,6 +651,17 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                           />
                         </label>
                       )}
+                      {canEdit && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Settings of ${t.name}`}
+                          title="Host alliance and troop ratios"
+                          onClick={() => setSettingsFor(t._id)}
+                        >
+                          <Settings2 />
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon-sm"
@@ -687,20 +700,15 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                         </ConfirmButton>
                       )}
                     </div>
-                    <TeamPlace
-                      team={t}
+                    <TeamSummary
+                      settings={t}
+                      moving={t.alliance ? t.members.filter((m) => playerOf(m).alliance && playerOf(m).alliance !== t.alliance).length : 0}
                       canEdit={canEdit}
-                      onSave={(fields) => runAfterSave(() => actions.updateTeam(t._id, fields))}
-                    />
-                    <RatioEditor
-                      key={t.ratio ? ratioText(t.ratio) : "none"}
-                      ratio={t.ratio}
-                      canEdit={canEdit}
-                      onSave={(ratio) => runAfterSave(() => actions.updateTeam(t._id, { ratio }))}
+                      onOpen={() => setSettingsFor(t._id)}
                     />
                   </div>
                   <div className="flex min-w-0 flex-col gap-1 overscroll-contain p-0.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-                    {t.members.map((m, i) => tile(playerOf(m), i + 1, i === 0, !t.locked, true))}
+                    {t.members.map((m, i) => tile(playerOf(m), i + 1, i === 0, !t.locked, t))}
                     {t.members.length === 0 && (
                       <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
                         No players yet. The first one leads.
@@ -741,6 +749,35 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
           </div>
         </div>
       </div>
+
+      {(() => {
+        const t = teams.find((x) => x._id === settingsFor);
+        const count: Record<string, number> = {};
+        for (const m of t?.members ?? []) {
+          const a = playerOf(m).alliance;
+          if (a) count[a] = (count[a] ?? 0) + 1;
+        }
+        return (
+          <TeamSettingsDialog
+            open={!!t}
+            onOpenChange={(open) => !open && setSettingsFor(null)}
+            teamName={t?.name ?? ""}
+            settings={t ?? { alliance: null, rallyRatio: null, garrisonRatio: null }}
+            allianceCount={count}
+            onSave={async (changes) => {
+              if (!t) return;
+              try {
+                await flush();
+                await actions.updateTeam(t._id, changes);
+                toast.success(`${t.name} saved.`);
+              } catch (err) {
+                toast.error(errorMessage(err));
+                throw err;
+              }
+            }}
+          />
+        );
+      })()}
 
       {selected.length > 0 && (
         <SelectionBar
@@ -801,6 +838,7 @@ function AddTeam({ taken, onAdd }: { taken: string[]; onAdd: (name: string) => P
 function PlayerTile({
   player: p,
   showHeroes,
+  moveTo,
   number,
   leader,
   active,
@@ -812,6 +850,8 @@ function PlayerTile({
   player: Player;
   // In a team: show the player's rally and garrison heroes.
   showHeroes: boolean;
+  // The team's host alliance, when the player is in another alliance and has to move.
+  moveTo: string | null;
   number: number;
   leader: boolean;
   active: boolean;
@@ -844,6 +884,14 @@ function PlayerTile({
           {p.tcLevel > 0 && (
             <span className={cn("rounded px-1 text-[10px] leading-4 font-semibold whitespace-nowrap", levelColor(p.tcLevel))}>
               {tcLabelFull(p.tcLevel)}
+            </span>
+          )}
+          {moveTo && (
+            <span
+              className="rounded bg-warning/15 px-1 text-[10px] leading-4 font-semibold whitespace-nowrap text-warning"
+              title={`Moves to ${moveTo} for the battle`}
+            >
+              → {moveTo}
             </span>
           )}
           {p.locked && <Lock className="size-3 shrink-0" aria-label="Locked" />}
@@ -1089,128 +1137,4 @@ function HeroSelect({
   );
 }
 
-// The troop ratio every member of a team should send, as three percentages.
-function RatioEditor({
-  ratio,
-  canEdit,
-  onSave,
-}: {
-  ratio: Ratio | null;
-  canEdit: boolean;
-  onSave: (ratio: Ratio | null) => Promise<unknown>;
-}) {
-  const [values, setValues] = useState<Record<keyof Ratio, string>>({
-    infantry: ratio ? String(ratio.infantry) : "",
-    cavalry: ratio ? String(ratio.cavalry) : "",
-    archer: ratio ? String(ratio.archer) : "",
-  });
-  const numbers = {
-    infantry: Number(values.infantry || 0),
-    cavalry: Number(values.cavalry || 0),
-    archer: Number(values.archer || 0),
-  };
-  const total = numbers.infantry + numbers.cavalry + numbers.archer;
-  const empty = !values.infantry && !values.cavalry && !values.archer;
 
-  // Saves when the typing leaves the three boxes, if they add up to 100 (or are all empty).
-  const commit = () => {
-    if (empty) return ratio && void onSave(null);
-    if (!isRatio(numbers)) return void toast.error(`The troop ratio must add up to 100 (now ${total}).`);
-    if (ratio && ratioText(ratio) === ratioText(numbers)) return;
-    void onSave(numbers);
-  };
-
-  if (!canEdit && !ratio) return null;
-  return (
-    <div className="flex flex-col gap-1.5 px-1">
-      <div data-ratio className="flex items-center gap-1.5">
-        <span className="mr-auto text-xs text-muted-foreground">Troops</span>
-        {RATIO_PARTS.map((part) =>
-          canEdit ? (
-            <label key={part.key} className={cn("flex items-center gap-1 text-[11px] font-semibold", part.text)} title={part.label}>
-              {part.short}
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={100}
-                aria-label={`${part.label} %`}
-                placeholder="–"
-                value={values[part.key]}
-                onChange={(e) => setValues((v) => ({ ...v, [part.key]: e.target.value }))}
-                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                onBlur={(e) => {
-                  // Only once focus leaves the whole group.
-                  if (!e.currentTarget.closest("[data-ratio]")?.contains(e.relatedTarget as Node | null)) commit();
-                }}
-                className="h-7 w-11 px-1 text-center text-xs text-foreground"
-              />
-            </label>
-          ) : (
-            <span key={part.key} className={cn("text-xs font-semibold", part.text)}>
-              {part.short} {ratio?.[part.key]}%
-            </span>
-          ),
-        )}
-      </div>
-      {!empty && (
-        <div className="flex h-1.5 overflow-hidden rounded-full bg-white/10" title={`Total ${total}%`}>
-          {RATIO_PARTS.map((part) => (
-            <span key={part.key} className={part.color} style={{ width: `${Math.min(numbers[part.key], 100)}%` }} />
-          ))}
-        </div>
-      )}
-      {!empty && total !== 100 && <p className="text-[11px] text-warning">Adds up to {total}, needs 100.</p>}
-    </div>
-  );
-}
-
-// Which alliance the team plays for and where it fights.
-function TeamPlace({
-  team,
-  canEdit,
-  onSave,
-}: {
-  team: Team;
-  canEdit: boolean;
-  onSave: (fields: { alliance?: string | null; position?: string | null }) => Promise<unknown>;
-}) {
-  const selectClass = "h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm text-foreground disabled:opacity-60";
-  if (!canEdit)
-    return team.alliance || team.position ? (
-      <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
-        {team.alliance && <AllianceTag alliance={team.alliance} className="h-4 px-1 text-[10px]" />}
-        {team.position}
-      </p>
-    ) : null;
-  return (
-    <div className="flex items-center gap-1.5 px-1">
-      <select
-        aria-label="Alliance"
-        value={team.alliance ?? ""}
-        onChange={(e) => void onSave({ alliance: e.target.value || null })}
-        className={cn(selectClass, "font-mono")}
-      >
-        <option value="">Alliance…</option>
-        {ALLIANCES.map((a) => (
-          <option key={a} value={a}>
-            {a}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="Position"
-        value={team.position ?? ""}
-        onChange={(e) => void onSave({ position: e.target.value || null })}
-        className={selectClass}
-      >
-        <option value="">Position…</option>
-        {TEAM_POSITIONS.map((p) => (
-          <option key={p} value={p}>
-            {p}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}

@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { ratioValidator } from "../schema";
-import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, TEAM_POSITIONS, byLevel, isRatio, spreadHeroes } from "../lib/battle";
+import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byLevel, isRatio, spreadHeroes } from "../lib/battle";
 import { HERO_BY_ID } from "../lib/heroes";
 import { MAX_PLAYERS, canView, isAdmin, requireAdmin, settingsRow } from "../lib/data";
 import { ALLIANCES } from "../lib/kvk";
@@ -66,15 +66,15 @@ export const board = query({
       canEdit: isAdmin(password),
       // Whether players can see their team.
       published: settings?.battlePublished ?? false,
-      teams: teams.map(({ _id, name, seats, members, locked, ratio, alliance, position }) => ({
+      teams: teams.map(({ _id, name, seats, members, locked, rallyRatio, garrisonRatio, alliance }) => ({
         _id,
         name,
         seats: seats ?? null,
         members,
         locked: locked ?? false,
-        ratio: ratio ?? null,
+        rallyRatio: rallyRatio ?? null,
+        garrisonRatio: garrisonRatio ?? null,
         alliance: alliance ?? null,
-        position: position ?? null,
       })),
       // The joiner heroes picked on the Heroes page.
       joinHeroes: { rally: heroPlan?.rallyJoin ?? [], garrison: heroPlan?.garrisonJoin ?? [] },
@@ -119,13 +119,12 @@ export const updateTeam = mutation({
     // null takes the limit away.
     seats: v.optional(v.nullable(v.number())),
     locked: v.optional(v.boolean()),
-    // null takes the ratio away.
-    ratio: v.optional(v.nullable(ratioValidator)),
-    // null clears them.
+    // null takes a ratio or the host alliance away.
+    rallyRatio: v.optional(v.nullable(ratioValidator)),
+    garrisonRatio: v.optional(v.nullable(ratioValidator)),
     alliance: v.optional(v.nullable(v.string())),
-    position: v.optional(v.nullable(v.string())),
   },
-  handler: async (ctx, { password, teamId, name, seats, locked, ratio, alliance, position }) => {
+  handler: async (ctx, { password, teamId, name, seats, locked, rallyRatio, garrisonRatio, alliance }) => {
     requireAdmin(password);
     const team = await teamOrThrow(ctx, teamId);
     if (seats !== undefined && team.locked) throw new ConvexError(`${team.name} is locked. Unlock it first.`);
@@ -135,13 +134,13 @@ export const updateTeam = mutation({
       if (seats < team.members.length)
         throw new ConvexError(`This team already has ${team.members.length} players. Take some out first.`);
     }
-    if (ratio && !isRatio(ratio)) throw new ConvexError("The troop ratio must be whole numbers that add up to 100.");
+    if ((rallyRatio && !isRatio(rallyRatio)) || (garrisonRatio && !isRatio(garrisonRatio)))
+      throw new ConvexError("A troop ratio must be whole numbers that add up to 100.");
     if (alliance && !(ALLIANCES as readonly string[]).includes(alliance)) throw new ConvexError("Unknown alliance.");
-    if (position && !(TEAM_POSITIONS as readonly string[]).includes(position)) throw new ConvexError("Unknown position.");
     await ctx.db.patch("battleTeams", teamId, {
-      ...(ratio !== undefined && { ratio: ratio ?? undefined }),
+      ...(rallyRatio !== undefined && { rallyRatio: rallyRatio ?? undefined }),
+      ...(garrisonRatio !== undefined && { garrisonRatio: garrisonRatio ?? undefined }),
       ...(alliance !== undefined && { alliance: alliance ?? undefined }),
-      ...(position !== undefined && { position: position ?? undefined }),
       ...(name !== undefined && { name: cleanName(name) }),
       ...(seats !== undefined && { seats: seats ?? undefined }),
       ...(locked !== undefined && { locked }),
@@ -298,9 +297,10 @@ export const mine = query({
     return {
       player: nameOf(gameId),
       team: team.name,
+      // Host alliance: the player moves there if they are in another one.
       alliance: team.alliance ?? null,
-      position: team.position ?? null,
-      ratio: team.ratio ?? null,
+      rallyRatio: team.rallyRatio ?? null,
+      garrisonRatio: team.garrisonRatio ?? null,
       seat: seat + 1,
       size: team.members.length,
       leader: seat === 0 ? null : (nameOf(team.members[0])?.name ?? null),

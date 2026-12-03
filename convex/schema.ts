@@ -102,11 +102,12 @@ export default defineSchema({
     members: v.array(v.string()),
     // Finished: nobody joins or leaves it (auto-fill and clearing skip it) until it is unlocked.
     locked: v.optional(v.boolean()),
-    // Troop ratio every member should send, in percent (adds up to 100). Missing means not set.
-    ratio: v.optional(ratioValidator),
-    // The alliance the team plays for, and where it fights (one of TEAM_POSITIONS in lib/battle.ts).
+    // Troop ratios every member should use, in percent (each adds up to 100): attacking (rallies)
+    // and defending (garrisons). Missing means not set.
+    rallyRatio: v.optional(ratioValidator),
+    garrisonRatio: v.optional(ratioValidator),
+    // Host alliance: members from other alliances move to it for the battle.
     alliance: v.optional(v.string()),
-    position: v.optional(v.string()),
   }),
 
   // What the admin noted about a player for the castle battle.

@@ -162,9 +162,37 @@ const RATIO_STYLE = [
   { key: "archer", bar: "bg-emerald-500", text: "text-emerald-300" },
 ] as const;
 
+function RatioView({ label, icon: Icon, tone, ratio }: { label: string; icon: typeof Swords; tone: string; ratio: Battle["rallyRatio"] }) {
+  const { t } = useLanguage();
+  if (!ratio) return null;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+        <Icon className={cn("size-3.5", tone)} />
+        {label}
+      </p>
+      <div className="grid grid-cols-3 gap-2 text-center">
+        {RATIO_STYLE.map(({ key, text }) => (
+          <div key={key}>
+            <p className={cn("font-mono text-xl font-bold", text)}>{ratio[key]}%</p>
+            <p className="text-[11px] text-muted-foreground">{t(`battle.${key}`)}</p>
+          </div>
+        ))}
+      </div>
+      <div className="flex h-1.5 overflow-hidden rounded-full bg-white/10">
+        {RATIO_STYLE.map(({ key, bar }) => (
+          <span key={key} className={bar} style={{ width: `${ratio[key]}%` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // The player's castle battle plan: team, where it fights, troop ratio and joiner heroes.
 export function MyBattle({ battle }: { battle: Battle }) {
   const { t } = useLanguage();
+  // In another alliance than the team's host: has to move before the battle.
+  const moving = !!battle.alliance && !!battle.player && battle.player.alliance !== battle.alliance;
   const heroes = [
     { id: battle.rallyHero, label: t("battle.rallyHero"), icon: Swords, tone: "text-rose-300" },
     { id: battle.garrisonHero, label: t("battle.garrisonHero"), icon: ShieldPlus, tone: "text-emerald-300" },
@@ -179,18 +207,19 @@ export function MyBattle({ battle }: { battle: Battle }) {
         <CardDescription>{t("battle.desc")}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 md:grid-cols-3">
+        {moving && (
+          <p className="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm font-semibold text-warning md:col-span-3">
+            <TriangleAlert className="size-4 shrink-0" />
+            {t("battle.moveTo", { alliance: battle.alliance! })}
+          </p>
+        )}
         <div className="flex flex-col gap-1 rounded-lg bg-muted p-3">
           <p className="text-xs font-medium text-muted-foreground">{t("battle.team")}</p>
           <p className="text-xl font-bold text-primary">{battle.team}</p>
-          {(battle.alliance || battle.position) && (
+          {battle.alliance && (
             <p className="flex items-center gap-1.5 text-sm">
-              {battle.alliance && <AllianceTag alliance={battle.alliance} className="h-5 px-1.5 text-xs" />}
-              {battle.position && (
-                <span>
-                  <span className="text-muted-foreground">{t("battle.position")}: </span>
-                  <span className="font-semibold">{battle.position}</span>
-                </span>
-              )}
+              <span className="text-muted-foreground">{t("battle.host")}:</span>
+              <AllianceTag alliance={battle.alliance} className="h-5 px-1.5 text-xs" />
             </p>
           )}
           <p className="text-xs text-muted-foreground">{t("battle.seat", { n: battle.seat, total: battle.size })}</p>
@@ -199,22 +228,10 @@ export function MyBattle({ battle }: { battle: Battle }) {
             {battle.leader === null ? t("battle.youLead") : t("battle.leader", { name: battle.leader })}
           </p>
         </div>
-        {battle.ratio && (
-          <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
-            <p className="text-xs font-medium text-muted-foreground">{t("battle.ratio")}</p>
-            <div className="grid grid-cols-3 gap-2 text-center">
-              {RATIO_STYLE.map(({ key, text }) => (
-                <div key={key}>
-                  <p className={cn("font-mono text-2xl font-bold", text)}>{battle.ratio![key]}%</p>
-                  <p className="text-xs text-muted-foreground">{t(`battle.${key}`)}</p>
-                </div>
-              ))}
-            </div>
-            <div className="flex h-2 overflow-hidden rounded-full bg-white/10">
-              {RATIO_STYLE.map(({ key, bar }) => (
-                <span key={key} className={bar} style={{ width: `${battle.ratio![key]}%` }} />
-              ))}
-            </div>
+        {(battle.rallyRatio || battle.garrisonRatio) && (
+          <div className="flex flex-col gap-3 rounded-lg bg-muted p-3">
+            <RatioView label={t("battle.rallyRatio")} icon={Swords} tone="text-rose-300" ratio={battle.rallyRatio} />
+            <RatioView label={t("battle.garrisonRatio")} icon={ShieldPlus} tone="text-emerald-300" ratio={battle.garrisonRatio} />
           </div>
         )}
         {(battle.rallyHero || battle.garrisonHero) && (
