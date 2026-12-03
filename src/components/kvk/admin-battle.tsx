@@ -428,34 +428,9 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
             </p>
           )}
           {/* Teams sit side by side and scroll sideways when they don't fit. */}
-          <div className="relative flex items-start gap-2 overflow-x-auto pb-2">
-            {/* Players who won't come. Drop someone here to mark them on leave. */}
-            <section
-              aria-label="On leave"
-              className="flex w-64 shrink-0 flex-col gap-2 rounded-xl border border-dashed border-red-400/30 bg-red-950/15 p-2"
-              {...dropOn((gameId) => setLeave([gameId], true))}
-            >
-              <div className="flex items-center gap-2.5 border-b border-red-400/20 p-1 pb-2.5">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-red-500/15 text-red-300">
-                  <CalendarOff className="size-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h3 className="px-1 text-base font-bold">On leave</h3>
-                  <p className="px-1 text-xs text-muted-foreground">
-                    <span className="font-semibold text-foreground">{away.length}</span>{" "}
-                    {away.length === 1 ? "player" : "players"} not coming
-                  </p>
-                </div>
-              </div>
-              <div className="flex min-w-0 flex-col gap-1">
-                {away.map((p) => tile(p, rank.get(p.gameId)!, false, false))}
-                {away.length === 0 && (
-                  <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
-                    Nobody yet.{canEdit && " Drag a player here, or tap one and press Mark on leave."}
-                  </p>
-                )}
-              </div>
-            </section>
+          {/* Teams scroll sideways; On leave stays at the right end. */}
+          <div className="flex flex-col gap-2 md:flex-row md:items-start">
+          <div className="relative flex min-w-0 flex-1 items-start gap-2 overflow-x-auto pb-2">
             {teams.map((t) => {
               const { icon: Icon, badge } = teamIcon(t.name);
               return (
@@ -562,6 +537,34 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                 </section>
               );
             })}
+          </div>
+            {/* Players who won't come. Drop someone here to mark them on leave. */}
+            <section
+              aria-label="On leave"
+              className="flex w-full shrink-0 md:w-60 flex-col gap-2 rounded-xl border border-dashed border-red-400/30 bg-red-950/15 p-2"
+              {...dropOn((gameId) => setLeave([gameId], true))}
+            >
+              <div className="flex items-center gap-2.5 border-b border-red-400/20 p-1 pb-2.5">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-red-500/15 text-red-300">
+                  <CalendarOff className="size-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="px-1 text-base font-bold">On leave</h3>
+                  <p className="px-1 text-xs text-muted-foreground">
+                    <span className="font-semibold text-foreground">{away.length}</span>{" "}
+                    {away.length === 1 ? "player" : "players"} not coming
+                  </p>
+                </div>
+              </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                {away.map((p) => tile(p, rank.get(p.gameId)!, false, false))}
+                {away.length === 0 && (
+                  <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
+                    Nobody yet.{canEdit && " Drag a player here, or tap one and press Mark on leave."}
+                  </p>
+                )}
+              </div>
+            </section>
           </div>
         </div>
       </div>
