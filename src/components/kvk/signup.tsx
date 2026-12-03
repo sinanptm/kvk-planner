@@ -97,7 +97,7 @@ export function KvkSignup() {
           <SignupForm onSignedUp={setGameId} />
         </>
       ) : (
-        <ClosedArea onFound={setGameId} />
+        <ClosedArea onFound={setGameId} showNotice={settings.showPrep} />
       )}
     </>
   );
@@ -304,7 +304,8 @@ export function MyBattle({ battle }: { battle: Battle }) {
 }
 
 // Sign-ups closed: no new entries, but players who already signed up can still open theirs.
-function ClosedArea({ onFound }: { onFound: (gameId: string) => void }) {
+// The sign-ups closed notice is only about prep turns, so it goes away once prep is hidden.
+function ClosedArea({ onFound, showNotice }: { onFound: (gameId: string) => void; showNotice: boolean }) {
   const convex = useConvex();
   const { t } = useLanguage();
   const [raw, setRaw] = useState("");
@@ -338,9 +339,11 @@ function ClosedArea({ onFound }: { onFound: (gameId: string) => void }) {
         void open(id);
       }}
     >
-      <Notice icon={Lock} title={t("closed.title")}>
-        {t("closed.body")}
-      </Notice>
+      {showNotice && (
+        <Notice icon={Lock} title={t("closed.title")}>
+          {t("closed.body")}
+        </Notice>
+      )}
       <IdCheck
         title={t("closed.lookupTitle")}
         value={raw}
