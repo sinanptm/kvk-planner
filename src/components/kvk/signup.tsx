@@ -2,7 +2,7 @@
 
 import { api } from "@convex/_generated/api";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
-import { ArrowLeft, ArrowRight, CalendarClock, Castle, CircleAlert, CircleCheck, Clock, Crown, Lock, LogOut, Search, ShieldPlus, Swords, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, Castle, CircleAlert, CircleCheck, Clock, Crown, Lock, LogOut, Search, ShieldPlus, Star, Swords, TriangleAlert } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";
 import { HERO_BY_ID } from "@convex/lib/heroes";
 import { HeroPortrait } from "./hero-portrait";
@@ -268,14 +268,22 @@ function FightPanel({
           <SectionLabel>{t("battle.joinHero")}</SectionLabel>
           <div className="flex items-center gap-3">
             <HeroPortrait hero={hero} className="size-16 shrink-0" />
-            <div className="min-w-0">
-              <p className="text-lg font-bold">{hero.name}</p>
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className="text-lg leading-tight font-bold">{hero.name}</p>
+              <span className="flex w-fit items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
+                <Star className="size-3 fill-current" />
+                {t("battle.needs5")}
+              </span>
               <p className="text-xs text-muted-foreground">{t("battle.heroHint")}</p>
             </div>
           </div>
           {backups.length > 0 && (
-            <div className="mt-1 flex flex-col gap-2 border-t pt-3">
-              <p className="text-xs text-muted-foreground">{t("battle.backupHint", { hero: hero.name })}</p>
+            <div className="mt-1 flex flex-col gap-2.5 rounded-lg border border-warning/50 bg-warning/10 p-3">
+              <p className="flex items-center gap-2 text-sm font-bold text-warning">
+                <TriangleAlert className="size-4 shrink-0" />
+                {t("battle.backupTitle", { hero: hero.name })}
+              </p>
+              <p className="text-xs text-foreground/80">{t("battle.backupHint")}</p>
               <HeroRow ids={backups} size="sm" />
             </div>
           )}
