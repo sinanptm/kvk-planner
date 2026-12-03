@@ -18,8 +18,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "2323 Appointments", template: "%s · 2323 Appointments" },
-  description: "Sign up for Kingshot KvK appointment turns and see the schedule.",
+  title: { default: "Kingdom 2323", template: "%s · Kingdom 2323" },
+  description: "Kingshot kingdom 2323: KvK appointment turns, the schedule and castle battle teams.",
   // Stops Google Translate from rewriting the page (see translate="no" below).
   other: { google: "notranslate" },
 };
