@@ -54,8 +54,10 @@ export const updateSettings = mutation({
     schedulePublished: v.optional(v.boolean()),
     signupsOpen: v.optional(v.boolean()),
     startDate: v.optional(v.string()),
+    showPrep: v.optional(v.boolean()),
+    battlePublished: v.optional(v.boolean()),
   },
-  handler: async (ctx, { password, eventName, schedulePublished, signupsOpen, startDate }) => {
+  handler: async (ctx, { password, eventName, schedulePublished, signupsOpen, startDate, showPrep, battlePublished }) => {
     requireAdmin(password);
     const row = await settingsRow(ctx);
     const name = eventName?.trim();
@@ -63,6 +65,8 @@ export const updateSettings = mutation({
     if (startDate !== undefined && !isDateString(startDate)) throw new ConvexError("Pick a valid date.");
     await ctx.db.patch("settings", row._id, {
       ...(schedulePublished !== undefined && { schedulePublished }),
+      ...(showPrep !== undefined && { prepHidden: !showPrep }),
+      ...(battlePublished !== undefined && { battlePublished }),
       // Opening or closing by hand replaces any planned close time.
       ...(signupsOpen !== undefined && { submissionsOpen: signupsOpen, ...(await cancelClose(ctx, row)) }),
       ...(startDate !== undefined && { startDate }),

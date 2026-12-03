@@ -16,13 +16,19 @@ export type Settings = typeof DEFAULT_SETTINGS & {
   startDate: string | null;
   signupsOpen: boolean;
   closesAt: number | null;
+  // What players see on their page: their prep entry and turns, and their castle battle team.
+  showPrep: boolean;
+  battlePublished: boolean;
 };
 
 export async function readSettings(ctx: QueryCtx): Promise<Settings> {
   const row = await ctx.db.query("settings").first();
-  if (!row) return { ...DEFAULT_SETTINGS, startDate: null, signupsOpen: true, closesAt: null };
-  const { eventName, schedulePublished, startDate, submissionsOpen, closesAt } = row;
+  if (!row)
+    return { ...DEFAULT_SETTINGS, startDate: null, signupsOpen: true, closesAt: null, showPrep: true, battlePublished: false };
+  const { eventName, schedulePublished, startDate, submissionsOpen, closesAt, prepHidden, battlePublished } = row;
   return {
+    showPrep: !prepHidden,
+    battlePublished: battlePublished ?? false,
     eventName,
     schedulePublished,
     startDate: startDate ?? null,

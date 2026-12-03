@@ -4,7 +4,7 @@ import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/
 import { ratioValidator } from "../schema";
 import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byLevel, isRatio, spreadHeroes } from "../lib/battle";
 import { HERO_BY_ID } from "../lib/heroes";
-import { MAX_PLAYERS, canView, isAdmin, requireAdmin, settingsRow } from "../lib/data";
+import { MAX_PLAYERS, canView, isAdmin, requireAdmin } from "../lib/data";
 import { ALLIANCES } from "../lib/kvk";
 
 // Castle battle teams. Players come from the alliance member lists (see lookup.ts).
@@ -53,19 +53,16 @@ export const board = query({
   args: { password: v.string() },
   handler: async (ctx, { password }) => {
     if (!canView(password)) return null;
-    const [teams, members, round, heroPlan, settings] = await Promise.all([
+    const [teams, members, round, heroPlan] = await Promise.all([
       listTeams(ctx),
       listMembers(ctx),
       ctx.db.query("mysticRound").first(),
       ctx.db.query("heroPlan").first(),
-      ctx.db.query("settings").first(),
     ]);
     return {
       // Set while Mystic Trial scores are loading: how many alliances are done.
       loading: round && round.left.length > 0 ? { done: round.total - round.left.length, total: round.total } : null,
       canEdit: isAdmin(password),
-      // Whether players can see their team.
-      published: settings?.battlePublished ?? false,
       teams: teams.map(({ _id, name, seats, members, locked, rallyRatio, garrisonRatio, alliance }) => ({
         _id,
         name,
@@ -260,17 +257,6 @@ export const setHero = mutation({
     requireAdmin(password);
     if (hero !== null && !HERO_BY_ID.has(hero)) throw new ConvexError("Unknown hero.");
     await saveHero(ctx, gameId, kind, hero ?? undefined);
-    return null;
-  },
-});
-
-// Shows or hides the teams on the players' page.
-export const setPublished = mutation({
-  args: { password: v.string(), published: v.boolean() },
-  handler: async (ctx, { password, published }) => {
-    requireAdmin(password);
-    const row = await settingsRow(ctx);
-    await ctx.db.patch("settings", row._id, { battlePublished: published });
     return null;
   },
 });

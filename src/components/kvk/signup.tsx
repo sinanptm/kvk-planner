@@ -80,7 +80,13 @@ export function KvkSignup() {
         description={t("signup.desc")}
       />
       {loading || settings === undefined ? null : gameId && (entry || battle) ? (
-        <PlayerArea gameId={gameId} entry={entry ?? null} battle={battle ?? null} onSwitch={() => setGameId(null)} />
+        <PlayerArea
+          gameId={gameId}
+          entry={entry ?? null}
+          battle={battle ?? null}
+          showPrep={settings.showPrep}
+          onSwitch={() => setGameId(null)}
+        />
       ) : settings.signupsOpen ? (
         <>
           {settings.closesAt !== null && (
@@ -103,14 +109,17 @@ function PlayerArea({
   gameId,
   entry,
   battle,
+  showPrep,
   onSwitch,
 }: {
   gameId: string;
   entry: Entry | null;
   battle: Battle | null;
+  // Off once prep is over: the entry and turns are no longer shown.
+  showPrep: boolean;
   onSwitch: () => void;
 }) {
-  const turns = useQuery(api.kvk.players.myTurns, entry ? { gameId } : "skip");
+  const turns = useQuery(api.kvk.players.myTurns, entry && showPrep ? { gameId } : "skip");
   const { t } = useLanguage();
   const who = entry ?? battle?.player ?? { name: gameId, alliance: "" };
 
@@ -142,9 +151,9 @@ function PlayerArea({
       </Card>
 
       {battle && <MyBattle battle={battle} />}
-      {entry && turns && <MyTurns turns={turns} entry={entry} />}
+      {entry && showPrep && turns && <MyTurns turns={turns} entry={entry} />}
 
-      {entry && (
+      {entry && showPrep && (
         <>
           <Notice icon={Lock} title={t("final.title")}>
             {t("final.body")}

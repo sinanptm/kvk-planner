@@ -145,5 +145,7 @@ export default defineSchema({
     startDate: v.optional(v.string()),
     // True once players can see their castle battle team on the sign-up page.
     battlePublished: v.optional(v.boolean()),
+    // True when players should no longer see their prep entry and turns (prep is over).
+    prepHidden: v.optional(v.boolean()),
   }),
 });

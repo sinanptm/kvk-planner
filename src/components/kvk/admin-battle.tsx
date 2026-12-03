@@ -14,7 +14,6 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "rea
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { copyText, errorMessage, refreshToast } from "@/lib/client";
 import { ALLIANCES, ALLIANCE_STYLES, searchPlayers, tcLabelFull } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
@@ -54,8 +53,6 @@ export type BattleActions = {
   // Returns how many players got heroes.
   assignHeroes: () => Promise<number>;
   setHero: (gameId: string, kind: HeroKind, hero: string | null) => Promise<unknown>;
-  // Shows or hides the teams on the players' page.
-  setPublished: (published: boolean) => Promise<unknown>;
 };
 
 type HeroKind = "rally" | "garrison";
@@ -109,7 +106,6 @@ export function AdminBattle({ password, onLogout }: { password: string; onLogout
   const refresh = useAction(api.kvk.lookup.refreshRosters);
   const assignHeroes = useMutation(api.kvk.battle.assignHeroes);
   const setHero = useMutation(api.kvk.battle.setHero);
-  const setPublished = useMutation(api.kvk.battle.setPublished);
 
   if (data === null) return <PasswordExpired onLogout={onLogout} />;
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -130,7 +126,6 @@ export function AdminBattle({ password, onLogout }: { password: string; onLogout
         refresh: () => refresh({ password }),
         assignHeroes: () => assignHeroes({ password }),
         setHero: (gameId, kind, hero) => setHero({ password, gameId, kind, hero }),
-        setPublished: (published) => setPublished({ password, published }),
       }}
     />
   );
@@ -347,7 +342,6 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
       key={p.gameId}
       player={p}
       showHeroes={!!team}
-      moveTo={team?.alliance && p.alliance && p.alliance !== team.alliance ? team.alliance : null}
       number={number}
       leader={leader}
       active={selected.includes(p.gameId) || swapping === p.gameId}
@@ -391,25 +385,6 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
         </p>
         {canEdit && (
           <div className="flex flex-wrap gap-2">
-            <label
-              className={cn(
-                "flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium",
-                data.published ? "border-success/50 bg-success/10 text-success" : "text-muted-foreground",
-              )}
-              title="Players see their team, host alliance, troop ratios and heroes when they open their game ID on the sign-up page."
-            >
-              <Switch
-                checked={data.published}
-                disabled={busy}
-                onCheckedChange={(on) =>
-                  void runAfterSave(async () => {
-                    await actions.setPublished(on);
-                    toast.success(on ? "Players can now see their team." : "Teams hidden from players.");
-                  })
-                }
-              />
-              {data.published ? "Shown to players" : "Show to players"}
-            </label>
             {swapping && (
               <Button variant="outline" className="h-10" onClick={() => setSwapping(null)}>
                 Cancel swap
@@ -603,7 +578,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                             else if (name !== t.name) void runAfterSave(() => actions.updateTeam(t._id, { name }));
                           }}
                         />
-                        <p className="px-1 text-xs text-muted-foreground">
+                        <p className="truncate px-1 text-xs whitespace-nowrap text-muted-foreground">
                           {t.locked && (
                             <span className="mr-1 inline-flex items-center gap-0.5 font-semibold text-emerald-300">
                               <Lock className="size-3" />
@@ -619,9 +594,9 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1">
-                      {canEdit && (
-                        <label className="mr-auto flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+                    <div className="flex items-center justify-between gap-2">
+                      {canEdit ? (
+                        <label className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
                           Seats
                           <Input
                             key={t.seats ?? "none"}
@@ -632,7 +607,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                             placeholder="No limit"
                             aria-label="Seats (empty for no limit)"
                             disabled={t.locked}
-                            className="h-8 w-20 px-2 placeholder:text-xs"
+                            className="h-8 w-[4.5rem] px-2 placeholder:text-[11px]"
                             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                             onBlur={(e) => {
                               const input = e.currentTarget;
@@ -650,59 +625,68 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                             }}
                           />
                         </label>
+                      ) : (
+                        <span />
                       )}
-                      {canEdit && (
+                      {/* Team actions, always in the same place. */}
+                      <div className="flex items-center rounded-lg border bg-background/40 p-0.5">
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Settings of ${t.name}`}
+                            title="Host alliance and troop ratios"
+                            onClick={() => setSettingsFor(t._id)}
+                          >
+                            <Settings2 />
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`Settings of ${t.name}`}
-                          title="Host alliance and troop ratios"
-                          onClick={() => setSettingsFor(t._id)}
+                          aria-label={`Copy the list of ${t.name}`}
+                          title="Copy list"
+                          disabled={t.members.length === 0}
+                          onClick={() => copyTeam(t)}
                         >
-                          <Settings2 />
+                          <ClipboardCopy />
                         </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Copy the list of ${t.name}`}
-                        title="Copy list"
-                        disabled={t.members.length === 0}
-                        onClick={() => copyTeam(t)}
-                      >
-                        <ClipboardCopy />
-                      </Button>
-                      {canEdit && (
-                        <Button
-                          variant={t.locked ? "secondary" : "ghost"}
-                          size="sm"
-                          aria-pressed={t.locked}
-                          title={t.locked ? "Unlock team" : "Lock team: nobody joins or leaves, auto-fill skips it"}
-                          className={cn(t.locked && "text-emerald-300")}
-                          disabled={busy}
-                          onClick={() => void runAfterSave(() => actions.updateTeam(t._id, { locked: !t.locked }))}
-                        >
-                          {t.locked ? <Lock data-icon="inline-start" /> : <LockOpen data-icon="inline-start" />}
-                          {t.locked ? "Locked" : "Lock"}
-                        </Button>
-                      )}
-                      {canEdit && !t.locked && (
-                        <ConfirmButton
-                          title={`Delete ${t.name}?`}
-                          description="Its players go back to the list. This can't be undone."
-                          actionLabel="Delete team"
-                          variant="ghost"
-                          size="icon-sm"
-                          onConfirm={() => runAfterSave(() => actions.deleteTeam(t._id))}
-                        >
-                          <Trash2 />
-                          <span className="sr-only">Delete {t.name}</span>
-                        </ConfirmButton>
-                      )}
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-pressed={t.locked}
+                            aria-label={t.locked ? `Unlock ${t.name}` : `Lock ${t.name}`}
+                            title={t.locked ? "Unlock team" : "Lock team: nobody joins or leaves, auto-fill skips it"}
+                            className={cn(t.locked && "bg-emerald-500/15 text-emerald-300 hover:text-emerald-200")}
+                            disabled={busy}
+                            onClick={() => void runAfterSave(() => actions.updateTeam(t._id, { locked: !t.locked }))}
+                          >
+                            {t.locked ? <Lock /> : <LockOpen />}
+                          </Button>
+                        )}
+                        {canEdit &&
+                          (t.locked ? (
+                            <Button variant="ghost" size="icon-sm" disabled title="Unlock the team to delete it" aria-label="Delete (unlock first)">
+                              <Trash2 />
+                            </Button>
+                          ) : (
+                            <ConfirmButton
+                              title={`Delete ${t.name}?`}
+                              description="Its players go back to the list. This can't be undone."
+                              actionLabel="Delete team"
+                              variant="ghost"
+                              size="icon-sm"
+                              onConfirm={() => runAfterSave(() => actions.deleteTeam(t._id))}
+                            >
+                              <Trash2 />
+                              <span className="sr-only">Delete {t.name}</span>
+                            </ConfirmButton>
+                          ))}
+                      </div>
                     </div>
                     <TeamSummary
                       settings={t}
-                      moving={t.alliance ? t.members.filter((m) => playerOf(m).alliance && playerOf(m).alliance !== t.alliance).length : 0}
                       canEdit={canEdit}
                       onOpen={() => setSettingsFor(t._id)}
                     />
@@ -838,7 +822,6 @@ function AddTeam({ taken, onAdd }: { taken: string[]; onAdd: (name: string) => P
 function PlayerTile({
   player: p,
   showHeroes,
-  moveTo,
   number,
   leader,
   active,
@@ -850,8 +833,6 @@ function PlayerTile({
   player: Player;
   // In a team: show the player's rally and garrison heroes.
   showHeroes: boolean;
-  // The team's host alliance, when the player is in another alliance and has to move.
-  moveTo: string | null;
   number: number;
   leader: boolean;
   active: boolean;
@@ -884,14 +865,6 @@ function PlayerTile({
           {p.tcLevel > 0 && (
             <span className={cn("rounded px-1 text-[10px] leading-4 font-semibold whitespace-nowrap", levelColor(p.tcLevel))}>
               {tcLabelFull(p.tcLevel)}
-            </span>
-          )}
-          {moveTo && (
-            <span
-              className="rounded bg-warning/15 px-1 text-[10px] leading-4 font-semibold whitespace-nowrap text-warning"
-              title={`Moves to ${moveTo} for the battle`}
-            >
-              → {moveTo}
             </span>
           )}
           {p.locked && <Lock className="size-3 shrink-0" aria-label="Locked" />}

@@ -3,7 +3,7 @@
 import { api } from "@convex/_generated/api";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarCheck, CalendarDays, CircleCheck, Clock, EyeOff, Lock, LockOpen, Send, X, UserX, Users, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarDays, Castle, ClipboardList, Clock, Eye, Lock, LockOpen, X, UserX, Users, type LucideIcon } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/client";
 import { DAYS, DAY_KEYS, SLOTS, dayDate, type DayKey } from "@/lib/kvk";
@@ -49,7 +50,7 @@ export function AdminOverview() {
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 xl:grid-cols-3">
         <SignupsBanner password={password} data={data} />
-        <PublishBanner password={password} data={data} />
+        <PlayerPageCard password={password} data={data} />
         <EventDates password={password} data={data} />
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -283,59 +284,90 @@ function CloseTimer({ password, closesAt }: { password: string; closesAt: number
   );
 }
 
-// Says in words whether players can see the schedule, with the one button that changes it.
-function PublishBanner({ password, data }: { password: string; data: Dashboard }) {
+// What players see on the public pages, each with its own switch.
+function PlayerPageCard({ password, data }: { password: string; data: Dashboard }) {
   const update = useMutation(api.kvk.admin.updateSettings);
-  const [busy, setBusy] = useState(false);
-  const published = data.settings.schedulePublished;
+  const [busy, setBusy] = useState<string | null>(null);
+  const { schedulePublished, showPrep, battlePublished } = data.settings;
 
-  const setPublished = async (schedulePublished: boolean) => {
-    setBusy(true);
+  const set = async (key: "schedulePublished" | "showPrep" | "battlePublished", on: boolean, done: string) => {
+    setBusy(key);
     try {
-      await update({ password, schedulePublished });
-      toast.success(schedulePublished ? "Schedule published." : "Schedule hidden.");
+      await update({ password, [key]: on });
+      toast.success(done);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
+  const rows = [
+    {
+      key: "schedulePublished" as const,
+      icon: CalendarCheck,
+      title: "Prep schedule",
+      on: schedulePublished,
+      onText: "The Schedule page shows every turn.",
+      offText: "No turns are shown yet.",
+      done: (on: boolean) => (on ? "Schedule published." : "Schedule hidden."),
+    },
+    {
+      key: "showPrep" as const,
+      icon: ClipboardList,
+      title: "Their prep entry and turns",
+      on: showPrep,
+      onText: "Players see what they entered and their own turns.",
+      offText: "Hidden: prep is over.",
+      done: (on: boolean) => (on ? "Players see their prep entry again." : "Prep entries and turns hidden."),
+    },
+    {
+      key: "battlePublished" as const,
+      icon: Castle,
+      title: "Castle battle team",
+      on: battlePublished,
+      onText: "Team, host alliance, troop ratios and heroes.",
+      offText: "Teams are hidden while you work on them.",
+      done: (on: boolean) => (on ? "Players can now see their team." : "Teams hidden from players."),
+    },
+  ];
+
   return (
-    <div
-      className={cn(
-        "flex h-full flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-center",
-        published ? "border-success/40 bg-success/10" : "border-warning/40 bg-warning/10",
-      )}
-    >
-      <div className="flex flex-1 items-center gap-3">
-        <span
-          className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-full",
-            published ? "bg-success/20 text-success" : "bg-warning/20 text-warning",
-          )}
-        >
-          {published ? <CircleCheck className="size-5" /> : <EyeOff className="size-5" />}
-        </span>
-        <div>
-          <p className="font-semibold">{published ? "Schedule is live" : "Schedule is hidden"}</p>
-          <p className="text-sm text-muted-foreground">
-            {published ? "Players can see the schedule and their own turns." : "Players can\u2019t see any turns yet."}
-          </p>
+    <Card size="sm" className="h-full">
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <Eye className="size-4 text-primary" />
+          <p className="font-semibold">What players see</p>
+          <Link href="/" className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+            Open player page
+          </Link>
         </div>
-      </div>
-      {published ? (
-        <Button variant="outline" className="h-11 shrink-0 px-5" disabled={busy} onClick={() => setPublished(false)}>
-          <EyeOff data-icon="inline-start" />
-          Unpublish
-        </Button>
-      ) : (
-        <Button className="h-11 shrink-0 px-6 text-base" disabled={busy} onClick={() => setPublished(true)}>
-          <Send data-icon="inline-start" />
-          Publish schedule
-        </Button>
-      )}
-    </div>
+        <div className="flex flex-col divide-y rounded-lg border">
+          {rows.map(({ key, icon: Icon, title, on, onText, offText, done }) => (
+            <label key={key} className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
+              <span
+                className={cn(
+                  "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                  on ? "bg-success/15 text-success" : "bg-muted text-muted-foreground",
+                )}
+              >
+                <Icon className="size-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium">{title}</span>
+                <span className="block text-xs text-muted-foreground">{on ? onText : offText}</span>
+              </span>
+              <Switch
+                checked={on}
+                disabled={!data.canEdit || busy !== null}
+                onCheckedChange={(next) => void set(key, next, done(next))}
+                aria-label={title}
+              />
+            </label>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

@@ -69,7 +69,7 @@ export const myTurns = query({
   args: { gameId: v.string() },
   handler: async (ctx, { gameId }) => {
     const settings = await readSettings(ctx);
-    if (!settings.schedulePublished) return null;
+    if (!settings.schedulePublished || !settings.showPrep) return null;
     const turns = await ctx.db
       .query("assignments")
       .withIndex("by_gameId", (q) => q.eq("gameId", gameId.trim()))

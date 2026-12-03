@@ -25,6 +25,7 @@ const KINDS = {
     tone: "from-rose-400 to-red-600",
     presets: [
       [50, 20, 30],
+      [50, 10, 40],
       [40, 30, 30],
       [60, 20, 20],
       [10, 40, 50],
@@ -65,13 +66,10 @@ export function RatioBar({ ratio, className }: { ratio: Ratio; className?: strin
 // What a team card shows: host alliance and both troop ratios, or a prompt to set them.
 export function TeamSummary({
   settings,
-  moving,
   canEdit,
   onOpen,
 }: {
   settings: TeamSettings;
-  // Members who are in another alliance than the host.
-  moving: number;
   canEdit: boolean;
   onOpen: () => void;
 }) {
@@ -99,11 +97,6 @@ export function TeamSummary({
         <span className="flex items-center gap-1.5 text-xs">
           <span className="text-muted-foreground">Host</span>
           <AllianceTag alliance={alliance} className="h-4 px-1 text-[10px]" />
-          {moving > 0 && (
-            <span className="ml-auto text-[11px] font-medium text-warning">
-              {moving} {moving === 1 ? "moves" : "move"} in
-            </span>
-          )}
         </span>
       )}
       {(["rally", "garrison"] as const).map((kind) => {
