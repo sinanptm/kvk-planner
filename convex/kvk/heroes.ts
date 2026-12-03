@@ -3,9 +3,14 @@ import { mutation, query } from "../_generated/server";
 import { getAccess, requireAccess } from "../lib/access";
 import { HERO_BY_ID, ROLE_MAX } from "../lib/heroes";
 
-const roleValidator = v.union(v.literal("rallyJoin"), v.literal("garrisonJoin"));
+const roleValidator = v.union(
+  v.literal("rallyLead"),
+  v.literal("garrisonLead"),
+  v.literal("rallyJoin"),
+  v.literal("garrisonJoin"),
+);
 
-const EMPTY = { rallyJoin: [], garrisonJoin: [] };
+const EMPTY = { rallyLead: [], garrisonLead: [], rallyJoin: [], garrisonJoin: [] };
 
 // The heroes picked for each role. Null for a wrong password.
 export const plan = query({
@@ -14,7 +19,14 @@ export const plan = query({
     const access = await getAccess(ctx, password);
     if (!access) return null;
     const row = await ctx.db.query("heroPlan").first();
-    const picks = row ? { rallyJoin: row.rallyJoin, garrisonJoin: row.garrisonJoin } : EMPTY;
+    const picks = row
+      ? {
+          rallyLead: row.rallyLead ?? [],
+          garrisonLead: row.garrisonLead ?? [],
+          rallyJoin: row.rallyJoin,
+          garrisonJoin: row.garrisonJoin,
+        }
+      : EMPTY;
     return { canEdit: access.battle, picks };
   },
 });

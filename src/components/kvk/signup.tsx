@@ -263,6 +263,41 @@ export function MyBattle({ battle }: { battle: Battle }) {
             <p className="text-xs text-muted-foreground">{t("battle.heroHint")}</p>
           </div>
         )}
+        {battle.leadHeroes && (battle.leadHeroes.rally.length > 0 || battle.leadHeroes.garrison.length > 0) && (
+          <div className="flex flex-col gap-3 rounded-lg border border-warning/30 bg-warning/5 p-3 md:col-span-3">
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-warning">
+              <Crown className="size-4" />
+              {t("battle.leadHeroes")}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  { ids: battle.leadHeroes.rally, label: t("battle.leadRally"), icon: Swords, tone: "text-rose-300" },
+                  { ids: battle.leadHeroes.garrison, label: t("battle.leadGarrison"), icon: ShieldPlus, tone: "text-emerald-300" },
+                ] as const
+              ).map(({ ids, label, icon: Icon, tone }) => {
+                const picked = ids.flatMap((id) => HERO_BY_ID.get(id) ?? []);
+                if (picked.length === 0) return null;
+                return (
+                  <div key={label} className="flex flex-col gap-1.5">
+                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Icon className={cn("size-3.5", tone)} />
+                      {label}
+                    </p>
+                    <div className="flex gap-2">
+                      {picked.map((hero) => (
+                        <div key={hero.id} className="flex w-16 flex-col items-center gap-0.5">
+                          <HeroPortrait hero={hero} className="size-14" />
+                          <span className="w-full truncate text-center text-xs font-medium">{hero.name}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

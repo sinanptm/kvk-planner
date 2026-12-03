@@ -125,7 +125,7 @@ export default defineSchema({
   // Single row: the heroes joiners use in the KvK, as hero ids from lib/heroes.ts, first pick first.
   // A joiner puts the hero in their first slot; its first skill joins the rally or garrison.
   heroPlan: defineTable({
-    // No longer used: leader heroes were dropped. Kept optional so the saved row stays valid.
+    // The 3 heroes every team leader uses. Optional so rows saved without them stay valid.
     rallyLead: v.optional(v.array(v.string())),
     garrisonLead: v.optional(v.array(v.string())),
     rallyJoin: v.array(v.string()),

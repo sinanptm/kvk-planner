@@ -61,6 +61,9 @@ const en = {
   "battle.rallyHero": "Rally joiner hero",
   "battle.garrisonHero": "Garrison joiner hero",
   "battle.heroHint": "Put this hero in your first slot when you join. Only its first skill counts.",
+  "battle.leadHeroes": "Your heroes as team leader",
+  "battle.leadRally": "Leading a rally",
+  "battle.leadGarrison": "Holding the garrison",
   "battle.notSignedUp": "Not signed up for prep turns",
 
   "step.details": "Details",
@@ -206,6 +209,9 @@ const id: Dictionary = {
   "battle.rallyHero": "Pahlawan saat ikut rally",
   "battle.garrisonHero": "Pahlawan saat ikut garnisun",
   "battle.heroHint": "Taruh pahlawan ini di slot pertama saat bergabung. Hanya skill pertamanya yang dihitung.",
+  "battle.leadHeroes": "Pahlawan Anda sebagai pemimpin tim",
+  "battle.leadRally": "Memimpin rally",
+  "battle.leadGarrison": "Menjaga garnisun",
   "battle.notSignedUp": "Tidak mendaftar giliran persiapan",
 
   "step.details": "Data diri",
@@ -349,6 +355,9 @@ const zh: Dictionary = {
   "battle.rallyHero": "集结加入英雄",
   "battle.garrisonHero": "驻防加入英雄",
   "battle.heroHint": "加入时把这个英雄放在第一个位置。只有它的第一个技能生效。",
+  "battle.leadHeroes": "你作为队长使用的英雄",
+  "battle.leadRally": "发起集结",
+  "battle.leadGarrison": "驻守",
   "battle.notSignedUp": "未报名备战时段",
 
   "step.details": "资料",
@@ -491,6 +500,9 @@ const fr: Dictionary = {
   "battle.rallyHero": "Héros pour rejoindre un rassemblement",
   "battle.garrisonHero": "Héros pour renforcer une garnison",
   "battle.heroHint": "Mettez ce héros en premier emplacement quand vous rejoignez. Seule sa première compétence compte.",
+  "battle.leadHeroes": "Vos héros en tant que chef d'équipe",
+  "battle.leadRally": "Lancer un rassemblement",
+  "battle.leadGarrison": "Tenir la garnison",
   "battle.notSignedUp": "Pas inscrit aux tours de préparation",
 
   "step.details": "Infos",
@@ -634,6 +646,9 @@ const tr: Dictionary = {
   "battle.rallyHero": "Ralliye katılım kahramanı",
   "battle.garrisonHero": "Garnizona katılım kahramanı",
   "battle.heroHint": "Katılırken bu kahramanı ilk yuvaya koy. Yalnızca ilk yeteneği sayılır.",
+  "battle.leadHeroes": "Takım lideri olarak kahramanların",
+  "battle.leadRally": "Ralli başlatırken",
+  "battle.leadGarrison": "Garnizonu tutarken",
   "battle.notSignedUp": "Hazırlık sıralarına kayıt olmadı",
 
   "step.details": "Bilgiler",
@@ -776,6 +791,9 @@ const de: Dictionary = {
   "battle.rallyHero": "Held zum Rally-Beitreten",
   "battle.garrisonHero": "Held zum Garnisons-Beitreten",
   "battle.heroHint": "Setze diesen Helden beim Beitreten in den ersten Platz. Nur seine erste Fähigkeit zählt.",
+  "battle.leadHeroes": "Deine Helden als Teamleiter",
+  "battle.leadRally": "Rally starten",
+  "battle.leadGarrison": "Garnison halten",
   "battle.notSignedUp": "Nicht für Vorbereitungs-Termine angemeldet",
 
   "step.details": "Daten",
@@ -919,6 +937,9 @@ const es: Dictionary = {
   "battle.rallyHero": "Héroe para unirte a reuniones",
   "battle.garrisonHero": "Héroe para reforzar guarniciones",
   "battle.heroHint": "Pon este héroe en tu primer espacio al unirte. Solo cuenta su primera habilidad.",
+  "battle.leadHeroes": "Tus héroes como líder del equipo",
+  "battle.leadRally": "Iniciar una reunión",
+  "battle.leadGarrison": "Defender la guarnición",
   "battle.notSignedUp": "No inscrito en los turnos de preparación",
 
   "step.details": "Datos",
@@ -1061,6 +1082,9 @@ const ar: Dictionary = {
   "battle.rallyHero": "بطل الانضمام للحشد",
   "battle.garrisonHero": "بطل الانضمام للحامية",
   "battle.heroHint": "ضع هذا البطل في الخانة الأولى عند الانضمام. تُحتسب مهارته الأولى فقط.",
+  "battle.leadHeroes": "أبطالك كقائد للفريق",
+  "battle.leadRally": "قيادة الحشد",
+  "battle.leadGarrison": "الدفاع عن الحامية",
   "battle.notSignedUp": "غير مسجل في أدوار التحضير",
 
   "step.details": "البيانات",
@@ -1203,6 +1227,9 @@ const uk: Dictionary = {
   "battle.rallyHero": "Герой для приєднання до ралі",
   "battle.garrisonHero": "Герой для приєднання до гарнізону",
   "battle.heroHint": "Став цього героя в перший слот, коли приєднуєшся. Рахується лише його перше вміння.",
+  "battle.leadHeroes": "Твої герої як лідера команди",
+  "battle.leadRally": "Запуск ралі",
+  "battle.leadGarrison": "Утримання гарнізону",
   "battle.notSignedUp": "Не записаний на ходи підготовки",
 
   "step.details": "Дані",
@@ -1345,6 +1372,9 @@ const ru: Dictionary = {
   "battle.rallyHero": "Герой для присоединения к ралли",
   "battle.garrisonHero": "Герой для присоединения к гарнизону",
   "battle.heroHint": "Ставь этого героя в первый слот при присоединении. Считается только его первый навык.",
+  "battle.leadHeroes": "Твои герои как лидера команды",
+  "battle.leadRally": "Запуск ралли",
+  "battle.leadGarrison": "Удержание гарнизона",
   "battle.notSignedUp": "Не записан на ходы подготовки",
 
   "step.details": "Данные",

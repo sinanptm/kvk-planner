@@ -273,7 +273,12 @@ export const mine = query({
     const gameId = raw.trim();
     const team = (await listTeams(ctx)).find((t) => t.members.includes(gameId));
     if (!team) return null;
-    const [rosters, note] = await Promise.all([ctx.db.query("rosters").take(ALLIANCES.length), noteFor(ctx, gameId)]);
+    const [rosters, note, plan] = await Promise.all([
+      ctx.db.query("rosters").take(ALLIANCES.length),
+      noteFor(ctx, gameId),
+      ctx.db.query("heroPlan").first(),
+    ]);
+    const leads = team.members[0] === gameId;
     const nameOf = (id: string) => {
       for (const r of rosters) {
         const m = r.members.find((x) => x.gameId === id);
@@ -288,9 +293,11 @@ export const mine = query({
       alliance: team.alliance ?? null,
       rallyRatio: team.rallyRatio ?? null,
       garrisonRatio: team.garrisonRatio ?? null,
-      leader: team.members[0] === gameId ? null : (nameOf(team.members[0])?.name ?? null),
+      leader: leads ? null : (nameOf(team.members[0])?.name ?? null),
       rallyHero: note?.rallyHero ?? null,
       garrisonHero: note?.garrisonHero ?? null,
+      // The team's leader uses the leader heroes, the same for every team.
+      leadHeroes: leads ? { rally: plan?.rallyLead ?? [], garrison: plan?.garrisonLead ?? [] } : null,
     };
   },
 });

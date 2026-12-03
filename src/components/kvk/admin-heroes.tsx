@@ -3,7 +3,7 @@
 import { api } from "@convex/_generated/api";
 import { HEROES, HERO_BY_ID, ROLE_MAX, type Hero, type HeroRole, type Troop } from "@convex/lib/heroes";
 import { useMutation, useQuery } from "convex/react";
-import { Info, Search, ShieldPlus, Swords, X, type LucideIcon } from "lucide-react";
+import { Crown, Info, Search, Shield, ShieldPlus, Swords, X, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,23 @@ import { PasswordExpired } from "./password-expired";
 
 export type HeroPicks = Record<HeroRole, string[]>;
 
-const ROLES: { role: HeroRole; title: string; hint: string; icon: LucideIcon; tone: string }[] = [
+const ROLES: { role: HeroRole; title: string; hint: string; icon: LucideIcon; tone: string; leader?: boolean }[] = [
+  {
+    role: "rallyLead",
+    title: "Team leader: rally",
+    hint: "The 3 heroes every team leader uses to start a rally.",
+    icon: Swords,
+    tone: "from-amber-300 to-orange-600",
+    leader: true,
+  },
+  {
+    role: "garrisonLead",
+    title: "Team leader: garrison",
+    hint: "The 3 heroes every team leader uses to hold the castle or a turret.",
+    icon: Shield,
+    tone: "from-sky-400 to-blue-600",
+    leader: true,
+  },
   {
     role: "rallyJoin",
     title: "Rally joiners (attack)",
@@ -76,7 +92,7 @@ export function HeroesView({
   canEdit: boolean;
   onSave: (role: HeroRole, heroes: string[]) => void;
 }) {
-  const [active, setActive] = useState<HeroRole>("rallyJoin");
+  const [active, setActive] = useState<HeroRole>("rallyLead");
   const [troop, setTroop] = useState<Troop | "all">("all");
   const [search, setSearch] = useState("");
 
@@ -96,7 +112,7 @@ export function HeroesView({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4">
         {ROLES.map((info) => (
           <RoleCard
             key={info.role}
@@ -181,7 +197,11 @@ export function HeroesView({
       <section className="flex gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 text-sm">
         <Info className="mt-0.5 size-4 shrink-0 text-sky-300" />
         <div className="flex flex-col gap-1.5 text-muted-foreground">
-          <p className="font-medium text-foreground">How joining works</p>
+          <p className="font-medium text-foreground">How leading and joining work</p>
+          <p>
+            The <b className="text-foreground">team leader</b> (the first player of each team) starts the rallies and holds
+            the garrison with all 3 heroes. Every team leader is shown the same leader heroes.
+          </p>
           <p>
             A joiner only adds troops and <b className="text-foreground">one skill</b>: the first skill of the hero in their
             first slot. Their other heroes, gear and buffs do nothing.
@@ -233,7 +253,10 @@ function RoleCard({
           <Icon className="size-4" />
         </span>
         <div className="min-w-0">
-          <p className="text-sm font-semibold">{info.title}</p>
+          <p className="flex items-center gap-1 text-sm font-semibold">
+            {info.leader && <Crown className="size-3.5 text-warning" />}
+            {info.title}
+          </p>
           <p className="text-xs text-muted-foreground">{info.hint}</p>
         </div>
       </div>
