@@ -43,31 +43,27 @@ export function swapPlayers<T extends Seated>(teams: T[], a: string, b: string) 
   );
 }
 
-// Best players first by Mystic Trial score, power breaking ties. Players without a score come last.
-export const byStrength = (a: { mystic: number; power: number }, b: { mystic: number; power: number }) =>
-  b.mystic - a.mystic || b.power - a.power;
+type Ranked = { gameId: string; tcLevel: number; power: number; locked: boolean };
 
-// Best free player first, each to the team with the fewest players (then the weakest one), so teams stay even.
+// Highest Town Center level first, so TG players come before TC players (TG3 before TG2 before TG1 before TC 30).
+// Power only decides between players on the same level. Players with no known level come last.
+type Leveled = { tcLevel: number; power: number };
+export const byLevel = (a: Leveled, b: Leveled) => b.tcLevel - a.tcLevel || b.power - a.power;
+
+// Free players are placed highest level first, each into the team with the fewest players (then the
+// lowest total level), so every team gets its share of TG players and teams stay even.
 // Only teams with a seat limit are filled: a team without one would take everybody.
-export function fillTeams<T extends Seated>(
-  teams: T[],
-  players: { gameId: string; mystic: number; power: number; locked: boolean }[],
-) {
+export function fillTeams<T extends Seated>(teams: T[], players: Ranked[]) {
   const byId = new Map(players.map((p) => [p.gameId, p]));
-  const total = (t: T, key: "mystic" | "power") => t.members.reduce((sum, m) => sum + (byId.get(m)?.[key] ?? 0), 0);
+  const level = (t: T) => t.members.reduce((sum, m) => sum + (byId.get(m)?.tcLevel ?? 0), 0);
   const taken = new Set(teams.flatMap((t) => t.members));
   const next = teams.map((t) => ({ ...t, members: [...t.members] }));
-  const free = players.filter((p) => !taken.has(p.gameId) && !p.locked).sort(byStrength);
+  const free = players.filter((p) => !taken.has(p.gameId) && !p.locked).sort(byLevel);
   let added = 0;
   for (const p of free) {
     const open = next.filter((t) => t.seats != null && !full(t));
     if (open.length === 0) break;
-    open.sort(
-      (a, b) =>
-        a.members.length - b.members.length ||
-        total(a, "mystic") - total(b, "mystic") ||
-        total(a, "power") - total(b, "power"),
-    );
+    open.sort((a, b) => a.members.length - b.members.length || level(a) - level(b));
     open[0].members.push(p.gameId);
     added++;
   }

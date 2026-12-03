@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { mutation, query, type QueryCtx } from "../_generated/server";
-import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byStrength } from "../lib/battle";
+import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byLevel } from "../lib/battle";
 import { MAX_PLAYERS, canView, isAdmin, requireAdmin } from "../lib/data";
 import { ALLIANCES } from "../lib/kvk";
 
@@ -41,7 +41,7 @@ async function listMembers(ctx: QueryCtx) {
       }),
     ),
   );
-  return [...seen.values()].sort(byStrength);
+  return [...seen.values()].sort(byLevel);
 }
 
 // Null for a wrong password.
