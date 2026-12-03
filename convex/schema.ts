@@ -95,7 +95,8 @@ export default defineSchema({
   // and the first one leads. A player is in at most one team.
   battleTeams: defineTable({
     name: v.string(),
-    seats: v.number(),
+    // Most players the team takes. Missing means no limit.
+    seats: v.optional(v.number()),
     members: v.array(v.string()),
     // Finished: nobody joins or leaves it (auto-fill and clearing skip it) until it is unlocked.
     locked: v.optional(v.boolean()),

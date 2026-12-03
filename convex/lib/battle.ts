@@ -1,11 +1,12 @@
 // Pure castle battle team logic, shared by Convex functions and the browser.
 
-export const DEFAULT_SEATS = 15;
 export const MAX_SEATS = 100;
 export const MAX_TEAMS = 50;
 export const MAX_TEAM_NAME = 40;
 
-type Seated = { _id: string; seats: number; members: string[] };
+// seats: the most players a team takes; null or missing means no limit.
+type Seated = { _id: string; seats?: number | null; members: string[] };
+const full = (t: Seated) => t.seats != null && t.members.length >= t.seats;
 const NOBODY: ReadonlySet<string> = new Set();
 
 // Moves players to the end of a team, or out of every team (target null). Locked players and
@@ -21,7 +22,7 @@ export function movePlayers<T extends Seated>(
   for (const id of new Set(gameIds)) {
     const to = next.find((t) => t._id === target);
     if (to?.members.includes(id)) continue;
-    if (locked.has(id) || (target !== null && (!to || to.members.length >= to.seats))) {
+    if (locked.has(id) || (target !== null && (!to || full(to)))) {
       skipped.push(id);
       continue;
     }
@@ -47,6 +48,7 @@ export const byStrength = (a: { mystic: number; power: number }, b: { mystic: nu
   b.mystic - a.mystic || b.power - a.power;
 
 // Best free player first, each to the team with the fewest players (then the weakest one), so teams stay even.
+// Only teams with a seat limit are filled: a team without one would take everybody.
 export function fillTeams<T extends Seated>(
   teams: T[],
   players: { gameId: string; mystic: number; power: number; locked: boolean }[],
@@ -58,7 +60,7 @@ export function fillTeams<T extends Seated>(
   const free = players.filter((p) => !taken.has(p.gameId) && !p.locked).sort(byStrength);
   let added = 0;
   for (const p of free) {
-    const open = next.filter((t) => t.members.length < t.seats);
+    const open = next.filter((t) => t.seats != null && !full(t));
     if (open.length === 0) break;
     open.sort(
       (a, b) =>

@@ -2,7 +2,7 @@
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { DEFAULT_SEATS, MAX_SEATS, MAX_TEAM_NAME, fillTeams, movePlayers, swapPlayers } from "@convex/lib/battle";
+import { MAX_SEATS, MAX_TEAM_NAME, fillTeams, movePlayers, swapPlayers } from "@convex/lib/battle";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { CalendarOff, Castle, ClipboardCopy, Crown, Lock, LockOpen, Plus, RefreshCw, Search, Shield, Sparkles, Swords, TowerControl, Trash2, Wand2, X } from "lucide-react";
@@ -29,7 +29,7 @@ type Draft = Record<TeamId, string[]>;
 // Everything the board saves. Kept apart from the board so it can be shown with any data.
 export type BattleActions = {
   addTeam: (name: string) => Promise<unknown>;
-  updateTeam: (teamId: TeamId, fields: { name?: string; seats?: number; locked?: boolean }) => Promise<unknown>;
+  updateTeam: (teamId: TeamId, fields: { name?: string; seats?: number | null; locked?: boolean }) => Promise<unknown>;
   deleteTeam: (teamId: TeamId) => Promise<unknown>;
   saveLayout: (draft: Draft) => Promise<unknown>;
   setLocked: (gameId: string, locked: boolean) => Promise<unknown>;
@@ -371,7 +371,12 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                       : p,
                   ),
                 );
-                if (!added) return void toast.error("Nobody to place, or no empty seats.");
+                if (!added)
+                  return void toast.error(
+                    teams.some((t) => !t.locked && t.seats !== null)
+                      ? "Nobody to place, or no empty seats."
+                      : "Auto-fill only fills teams with a seat limit. Set Seats on a team first.",
+                  );
                 apply(teams.map((t) => filled.find((f) => f._id === t._id) ?? t));
                 toast.success(`Placed ${added} ${added === 1 ? "player" : "players"}.`);
               }}
@@ -483,7 +488,8 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                               Locked ·
                             </span>
                           )}
-                          <span className="font-semibold text-foreground">{t.members.length}</span>/{t.seats} ·{" "}
+                          <span className="font-semibold text-foreground">{t.members.length}</span>
+                          {t.seats === null ? (t.members.length === 1 ? " player" : " players") : `/${t.seats}`} ·{" "}
                           <span className="font-semibold text-violet-300">
                             {formatMystic(t.members.reduce((sum, m) => sum + playerOf(m).mystic, 0))} Mystic
                           </span>{" "}
@@ -496,23 +502,26 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                         <label className="mr-auto flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
                           Seats
                           <Input
-                            key={t.seats}
+                            key={t.seats ?? "none"}
                             type="number"
                             min={1}
                             max={MAX_SEATS}
-                            defaultValue={t.seats}
+                            defaultValue={t.seats ?? ""}
+                            placeholder="No limit"
+                            aria-label="Seats (empty for no limit)"
                             disabled={t.locked}
-                            className="h-8 w-16 px-2"
+                            className="h-8 w-20 px-2 placeholder:text-xs"
                             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                             onBlur={(e) => {
                               const input = e.currentTarget;
-                              const seats = Number(input.value);
+                              // Empty means no limit.
+                              const seats = input.value.trim() === "" ? null : Number(input.value);
                               if (seats === t.seats) return;
                               void runAfterSave(async () => {
                                 try {
                                   await actions.updateTeam(t._id, { seats });
                                 } catch (err) {
-                                  input.value = String(t.seats);
+                                  input.value = t.seats === null ? "" : String(t.seats);
                                   throw err;
                                 }
                               });
@@ -637,7 +646,7 @@ function AddTeam({ taken, onAdd }: { taken: string[]; onAdd: (name: string) => P
     <form onSubmit={submit} className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3">
       <Input
         aria-label="New team name"
-        placeholder={`New team name (${DEFAULT_SEATS} seats)`}
+        placeholder="New team name"
         value={name}
         maxLength={MAX_TEAM_NAME}
         onChange={(e) => setName(e.target.value)}

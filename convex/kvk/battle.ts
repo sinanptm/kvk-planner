@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { mutation, query, type QueryCtx } from "../_generated/server";
-import { DEFAULT_SEATS, MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byStrength } from "../lib/battle";
+import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byStrength } from "../lib/battle";
 import { MAX_PLAYERS, canView, isAdmin, requireAdmin } from "../lib/data";
 import { ALLIANCES } from "../lib/kvk";
 
@@ -58,7 +58,7 @@ export const board = query({
       // Set while Mystic Trial scores are loading: how many alliances are done.
       loading: round && round.left.length > 0 ? { done: round.total - round.left.length, total: round.total } : null,
       canEdit: isAdmin(password),
-      teams: teams.map(({ _id, name, seats, members, locked }) => ({ _id, name, seats, members, locked: locked ?? false })),
+      teams: teams.map(({ _id, name, seats, members, locked }) => ({ _id, name, seats: seats ?? null, members, locked: locked ?? false })),
       players: members,
     };
   },
@@ -87,7 +87,7 @@ export const addTeam = mutation({
   handler: async (ctx, { password, name }) => {
     requireAdmin(password);
     if ((await listTeams(ctx)).length >= MAX_TEAMS) throw new ConvexError(`There can be at most ${MAX_TEAMS} teams.`);
-    await ctx.db.insert("battleTeams", { name: cleanName(name), seats: DEFAULT_SEATS, members: [] });
+    await ctx.db.insert("battleTeams", { name: cleanName(name), members: [] });
     return null;
   },
 });
@@ -97,14 +97,15 @@ export const updateTeam = mutation({
     password: v.string(),
     teamId: v.id("battleTeams"),
     name: v.optional(v.string()),
-    seats: v.optional(v.number()),
+    // null takes the limit away.
+    seats: v.optional(v.nullable(v.number())),
     locked: v.optional(v.boolean()),
   },
   handler: async (ctx, { password, teamId, name, seats, locked }) => {
     requireAdmin(password);
     const team = await teamOrThrow(ctx, teamId);
-    if (seats !== undefined) {
-      if (team.locked) throw new ConvexError(`${team.name} is locked. Unlock it first.`);
+    if (seats !== undefined && team.locked) throw new ConvexError(`${team.name} is locked. Unlock it first.`);
+    if (seats != null) {
       if (!Number.isInteger(seats) || seats < 1 || seats > MAX_SEATS)
         throw new ConvexError(`Seats must be a whole number from 1 to ${MAX_SEATS}.`);
       if (seats < team.members.length)
@@ -112,7 +113,7 @@ export const updateTeam = mutation({
     }
     await ctx.db.patch("battleTeams", teamId, {
       ...(name !== undefined && { name: cleanName(name) }),
-      ...(seats !== undefined && { seats }),
+      ...(seats !== undefined && { seats: seats ?? undefined }),
       ...(locked !== undefined && { locked }),
     });
     return null;
@@ -154,7 +155,7 @@ export const saveLayout = mutation({
         (m) => before.has(m) || !onLeave.has(m),
       );
       // Growing past the seats is refused; a team that is already too big may still shrink.
-      if (next.length > team.seats && next.length > team.members.length)
+      if (team.seats !== undefined && next.length > team.seats && next.length > team.members.length)
         throw new ConvexError(`${team.name} has only ${team.seats} seats.`);
       if (next.join() === team.members.join()) continue;
       if (team.locked) throw new ConvexError(`${team.name} is locked. Unlock it to change its players.`);
