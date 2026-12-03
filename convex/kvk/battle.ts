@@ -58,7 +58,7 @@ export const board = query({
       // Set while Mystic Trial scores are loading: how many alliances are done.
       loading: round && round.left.length > 0 ? { done: round.total - round.left.length, total: round.total } : null,
       canEdit: isAdmin(password),
-      teams: teams.map(({ _id, name, seats, members }) => ({ _id, name, seats, members })),
+      teams: teams.map(({ _id, name, seats, members, locked }) => ({ _id, name, seats, members, locked: locked ?? false })),
       players: members,
     };
   },
@@ -93,11 +93,18 @@ export const addTeam = mutation({
 });
 
 export const updateTeam = mutation({
-  args: { password: v.string(), teamId: v.id("battleTeams"), name: v.optional(v.string()), seats: v.optional(v.number()) },
-  handler: async (ctx, { password, teamId, name, seats }) => {
+  args: {
+    password: v.string(),
+    teamId: v.id("battleTeams"),
+    name: v.optional(v.string()),
+    seats: v.optional(v.number()),
+    locked: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { password, teamId, name, seats, locked }) => {
     requireAdmin(password);
     const team = await teamOrThrow(ctx, teamId);
     if (seats !== undefined) {
+      if (team.locked) throw new ConvexError(`${team.name} is locked. Unlock it first.`);
       if (!Number.isInteger(seats) || seats < 1 || seats > MAX_SEATS)
         throw new ConvexError(`Seats must be a whole number from 1 to ${MAX_SEATS}.`);
       if (seats < team.members.length)
@@ -106,6 +113,7 @@ export const updateTeam = mutation({
     await ctx.db.patch("battleTeams", teamId, {
       ...(name !== undefined && { name: cleanName(name) }),
       ...(seats !== undefined && { seats }),
+      ...(locked !== undefined && { locked }),
     });
     return null;
   },
@@ -115,7 +123,8 @@ export const deleteTeam = mutation({
   args: { password: v.string(), teamId: v.id("battleTeams") },
   handler: async (ctx, { password, teamId }) => {
     requireAdmin(password);
-    await teamOrThrow(ctx, teamId);
+    const team = await teamOrThrow(ctx, teamId);
+    if (team.locked) throw new ConvexError(`${team.name} is locked. Unlock it first.`);
     await ctx.db.delete("battleTeams", teamId);
     return null;
   },
@@ -147,7 +156,9 @@ export const saveLayout = mutation({
       // Growing past the seats is refused; a team that is already too big may still shrink.
       if (next.length > team.seats && next.length > team.members.length)
         throw new ConvexError(`${team.name} has only ${team.seats} seats.`);
-      if (next.join() !== team.members.join()) await ctx.db.patch("battleTeams", team._id, { members: next });
+      if (next.join() === team.members.join()) continue;
+      if (team.locked) throw new ConvexError(`${team.name} is locked. Unlock it to change its players.`);
+      await ctx.db.patch("battleTeams", team._id, { members: next });
     }
     return null;
   },
@@ -169,11 +180,14 @@ export const setLeave = mutation({
   args: { password: v.string(), gameId: v.string(), leave: v.boolean() },
   handler: async (ctx, { password, gameId, leave }) => {
     requireAdmin(password);
+    const teams = await listTeams(ctx);
+    const fixed = teams.find((t) => t.locked && t.members.includes(gameId));
+    if (leave && fixed) throw new ConvexError(`${fixed.name} is locked. Unlock it first.`);
     const note = await noteFor(ctx, gameId);
     if (note) await ctx.db.patch("battlePlayers", note._id, { leave });
     else await ctx.db.insert("battlePlayers", { gameId, leave });
     if (leave)
-      for (const team of await listTeams(ctx))
+      for (const team of teams)
         if (team.members.includes(gameId))
           await ctx.db.patch("battleTeams", team._id, { members: team.members.filter((m) => m !== gameId) });
     return null;

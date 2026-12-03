@@ -97,6 +97,8 @@ export default defineSchema({
     name: v.string(),
     seats: v.number(),
     members: v.array(v.string()),
+    // Finished: nobody joins or leaves it (auto-fill and clearing skip it) until it is unlocked.
+    locked: v.optional(v.boolean()),
   }),
 
   // What the admin noted about a player for the castle battle.
