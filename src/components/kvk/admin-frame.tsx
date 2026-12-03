@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   Swords,
+  UserRoundCog,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -87,6 +88,13 @@ const NAV: { group: string; items: NavItem[] }[] = [
         icon: Castle,
         title: "Castle battle",
         description: "Saturday, 12:00 to 17:00 UTC. Teams for the castle and turrets.",
+      },
+      {
+        href: "/admin/heroes",
+        label: "Heroes",
+        icon: UserRoundCog,
+        title: "Heroes",
+        description: "Heroes for rally and garrison leaders and joiners.",
       },
     ],
   },

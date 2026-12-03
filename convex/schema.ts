@@ -111,6 +111,15 @@ export default defineSchema({
     leave: v.optional(v.boolean()),
   }).index("by_gameId", ["gameId"]),
 
+  // Single row: the heroes the alliance uses for the KvK, as hero ids from lib/heroes.ts, first pick first.
+  // Leaders pick their 3 march heroes; joiners put the hero in their first slot, whose first skill joins the rally or garrison.
+  heroPlan: defineTable({
+    rallyLead: v.array(v.string()),
+    garrisonLead: v.array(v.string()),
+    rallyJoin: v.array(v.string()),
+    garrisonJoin: v.array(v.string()),
+  }),
+
   // Single row.
   settings: defineTable({
     eventName: v.string(),
