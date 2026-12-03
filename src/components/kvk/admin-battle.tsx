@@ -4,6 +4,7 @@ import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { MAX_SEATS, MAX_TEAM_NAME, fillTeams, movePlayers, swapPlayers, type Ratio } from "@convex/lib/battle";
 import { HEROES, HERO_BY_ID } from "@convex/lib/heroes";
+import { Menu } from "@base-ui/react/menu";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { CalendarOff, Castle, ClipboardCopy, Crown, Lock, LockOpen, Plus, RefreshCw, Search, Settings2, Shield, ShieldPlus, Sparkles, Swords, TowerControl, Trash2, UserRoundCog, Wand2, X } from "lucide-react";
@@ -58,7 +59,7 @@ export type BattleActions = {
 type HeroKind = "rally" | "garrison";
 
 
-const ratioText = (r: Ratio) => `${r.infantry}/${r.cavalry}/${r.archer} (Inf/Cav/Arc)`;
+const ratioText = (r: Ratio) => `${r.infantry}/${r.cavalry}/${r.archer}`;
 const heroName = (id: string | null) => (id ? (HERO_BY_ID.get(id)?.name ?? id) : null);
 
 // Moves show at once and are saved together after this pause, so moving someone around costs one save.
@@ -352,6 +353,10 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
     />
   );
 
+  // Names only: one per line, for pasting where only names fit.
+  const copyNames = (t: Team) =>
+    copyText(t.members.map((m) => playerOf(m).name).join("\n"), `${t.name} names copied`);
+
   const copyTeam = (t: Team) =>
     copyText(
       [
@@ -641,16 +646,12 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                             <Settings2 />
                           </Button>
                         )}
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Copy the list of ${t.name}`}
-                          title="Copy list"
+                        <CopyMenu
+                          teamName={t.name}
                           disabled={t.members.length === 0}
-                          onClick={() => copyTeam(t)}
-                        >
-                          <ClipboardCopy />
-                        </Button>
+                          onNames={() => copyNames(t)}
+                          onDetails={() => copyTeam(t)}
+                        />
                         {canEdit && (
                           <Button
                             variant="ghost"
@@ -1112,3 +1113,43 @@ function HeroSelect({
 }
 
 
+
+// Copy a team's list: names only, or names with role, moves and heroes.
+function CopyMenu({
+  teamName,
+  disabled,
+  onNames,
+  onDetails,
+}: {
+  teamName: string;
+  disabled: boolean;
+  onNames: () => void;
+  onDetails: () => void;
+}) {
+  const item =
+    "flex cursor-default flex-col gap-0.5 rounded-md px-2.5 py-2 text-left text-sm outline-none data-highlighted:bg-muted";
+  return (
+    <Menu.Root>
+      <Menu.Trigger
+        render={<Button variant="ghost" size="icon-sm" aria-label={`Copy the list of ${teamName}`} title="Copy list" />}
+        disabled={disabled}
+      >
+        <ClipboardCopy />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner sideOffset={6} align="end" className="z-50">
+          <Menu.Popup className="w-60 rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg outline-none">
+            <Menu.Item className={item} onClick={onNames}>
+              <span className="font-medium">Names only</span>
+              <span className="text-xs text-muted-foreground">One name per line.</span>
+            </Menu.Item>
+            <Menu.Item className={item} onClick={onDetails}>
+              <span className="font-medium">Names with details</span>
+              <span className="text-xs text-muted-foreground">Team, host alliance, troop ratios, leader, moves and heroes.</span>
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
