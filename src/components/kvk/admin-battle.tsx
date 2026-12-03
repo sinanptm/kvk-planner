@@ -2,7 +2,7 @@
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { MAX_SEATS, MAX_TEAM_NAME, fillTeams, isRatio, movePlayers, swapPlayers, type Ratio } from "@convex/lib/battle";
+import { MAX_SEATS, MAX_TEAM_NAME, TEAM_POSITIONS, fillTeams, isRatio, movePlayers, swapPlayers, type Ratio } from "@convex/lib/battle";
 import { HEROES, HERO_BY_ID } from "@convex/lib/heroes";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -14,10 +14,11 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "rea
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { copyText, errorMessage, refreshToast } from "@/lib/client";
 import { ALLIANCES, ALLIANCE_STYLES, searchPlayers, tcLabelFull } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
-import { HeroPortrait } from "./admin-heroes";
+import { HeroPortrait } from "./hero-portrait";
 import { AllianceTag } from "./alliance-tag";
 import { ConfirmButton } from "./confirm-button";
 import { PasswordExpired } from "./password-expired";
@@ -35,7 +36,14 @@ export type BattleActions = {
   addTeam: (name: string) => Promise<unknown>;
   updateTeam: (
     teamId: TeamId,
-    fields: { name?: string; seats?: number | null; locked?: boolean; ratio?: Ratio | null },
+    fields: {
+      name?: string;
+      seats?: number | null;
+      locked?: boolean;
+      ratio?: Ratio | null;
+      alliance?: string | null;
+      position?: string | null;
+    },
   ) => Promise<unknown>;
   deleteTeam: (teamId: TeamId) => Promise<unknown>;
   saveLayout: (draft: Draft) => Promise<unknown>;
@@ -45,6 +53,8 @@ export type BattleActions = {
   // Returns how many players got heroes.
   assignHeroes: () => Promise<number>;
   setHero: (gameId: string, kind: HeroKind, hero: string | null) => Promise<unknown>;
+  // Shows or hides the teams on the players' page.
+  setPublished: (published: boolean) => Promise<unknown>;
 };
 
 type HeroKind = "rally" | "garrison";
@@ -103,6 +113,7 @@ export function AdminBattle({ password, onLogout }: { password: string; onLogout
   const refresh = useAction(api.kvk.lookup.refreshRosters);
   const assignHeroes = useMutation(api.kvk.battle.assignHeroes);
   const setHero = useMutation(api.kvk.battle.setHero);
+  const setPublished = useMutation(api.kvk.battle.setPublished);
 
   if (data === null) return <PasswordExpired onLogout={onLogout} />;
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -123,6 +134,7 @@ export function AdminBattle({ password, onLogout }: { password: string; onLogout
         refresh: () => refresh({ password }),
         assignHeroes: () => assignHeroes({ password }),
         setHero: (gameId, kind, hero) => setHero({ password, gameId, kind, hero }),
+        setPublished: (published) => setPublished({ password, published }),
       }}
     />
   );
@@ -377,6 +389,25 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
         </p>
         {canEdit && (
           <div className="flex flex-wrap gap-2">
+            <label
+              className={cn(
+                "flex h-10 items-center gap-2 rounded-lg border px-3 text-sm font-medium",
+                data.published ? "border-success/50 bg-success/10 text-success" : "text-muted-foreground",
+              )}
+              title="Players see their team, position, troop ratio and heroes when they open their game ID on the sign-up page."
+            >
+              <Switch
+                checked={data.published}
+                disabled={busy}
+                onCheckedChange={(on) =>
+                  void runAfterSave(async () => {
+                    await actions.setPublished(on);
+                    toast.success(on ? "Players can now see their team." : "Teams hidden from players.");
+                  })
+                }
+              />
+              {data.published ? "Shown to players" : "Show to players"}
+            </label>
             {swapping && (
               <Button variant="outline" className="h-10" onClick={() => setSwapping(null)}>
                 Cancel swap
@@ -656,6 +687,11 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                         </ConfirmButton>
                       )}
                     </div>
+                    <TeamPlace
+                      team={t}
+                      canEdit={canEdit}
+                      onSave={(fields) => runAfterSave(() => actions.updateTeam(t._id, fields))}
+                    />
                     <RatioEditor
                       key={t.ratio ? ratioText(t.ratio) : "none"}
                       ratio={t.ratio}
@@ -1125,6 +1161,56 @@ function RatioEditor({
         </div>
       )}
       {!empty && total !== 100 && <p className="text-[11px] text-warning">Adds up to {total}, needs 100.</p>}
+    </div>
+  );
+}
+
+// Which alliance the team plays for and where it fights.
+function TeamPlace({
+  team,
+  canEdit,
+  onSave,
+}: {
+  team: Team;
+  canEdit: boolean;
+  onSave: (fields: { alliance?: string | null; position?: string | null }) => Promise<unknown>;
+}) {
+  const selectClass = "h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm text-foreground disabled:opacity-60";
+  if (!canEdit)
+    return team.alliance || team.position ? (
+      <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
+        {team.alliance && <AllianceTag alliance={team.alliance} className="h-4 px-1 text-[10px]" />}
+        {team.position}
+      </p>
+    ) : null;
+  return (
+    <div className="flex items-center gap-1.5 px-1">
+      <select
+        aria-label="Alliance"
+        value={team.alliance ?? ""}
+        onChange={(e) => void onSave({ alliance: e.target.value || null })}
+        className={cn(selectClass, "font-mono")}
+      >
+        <option value="">Alliance…</option>
+        {ALLIANCES.map((a) => (
+          <option key={a} value={a}>
+            {a}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Position"
+        value={team.position ?? ""}
+        onChange={(e) => void onSave({ position: e.target.value || null })}
+        className={selectClass}
+      >
+        <option value="">Position…</option>
+        {TEAM_POSITIONS.map((p) => (
+          <option key={p} value={p}>
+            {p}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

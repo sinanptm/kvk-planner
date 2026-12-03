@@ -4,13 +4,13 @@ import { api } from "@convex/_generated/api";
 import { HEROES, HERO_BY_ID, ROLE_MAX, type Hero, type HeroRole, type Troop } from "@convex/lib/heroes";
 import { useMutation, useQuery } from "convex/react";
 import { Info, Search, ShieldPlus, Swords, X, type LucideIcon } from "lucide-react";
-import Image from "next/image";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/client";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-frame";
+import { HeroPortrait } from "./hero-portrait";
 import { PasswordExpired } from "./password-expired";
 
 export type HeroPicks = Record<HeroRole, string[]>;
@@ -45,11 +45,6 @@ const TROOP_STYLE: Record<Troop, string> = {
   archer: "bg-emerald-500/20 text-emerald-200",
 };
 
-const RARITY_RING: Record<Hero["rarity"], string> = {
-  legendary: "ring-amber-400/60",
-  epic: "ring-violet-400/60",
-  rare: "ring-sky-400/50",
-};
 
 const genLabel = (hero: Hero) => (hero.rarity === "legendary" ? `Gen ${hero.gen}` : hero.rarity === "epic" ? "Epic" : "Rare");
 
@@ -274,13 +269,5 @@ function RoleCard({
         })}
       </div>
     </div>
-  );
-}
-
-export function HeroPortrait({ hero, className }: { hero: Hero; className?: string }) {
-  return (
-    <span className={cn("relative block aspect-square overflow-hidden rounded-lg bg-muted ring-2", RARITY_RING[hero.rarity], className)}>
-      <Image src={`/heroes/${hero.id}.webp`} alt={hero.name} fill sizes="96px" className="object-cover" />
-    </span>
   );
 }

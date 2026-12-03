@@ -2,7 +2,11 @@
 
 import { api } from "@convex/_generated/api";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
-import { ArrowLeft, ArrowRight, CalendarClock, CircleAlert, CircleCheck, Clock, Lock, LogOut, Search, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, Castle, CircleAlert, CircleCheck, Clock, Crown, Lock, LogOut, Search, ShieldPlus, Swords, TriangleAlert } from "lucide-react";
+import type { FunctionReturnType } from "convex/server";
+import { HERO_BY_ID } from "@convex/lib/heroes";
+import { HeroPortrait } from "./hero-portrait";
+import { AllianceTag } from "./alliance-tag";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
@@ -63,7 +67,9 @@ export function KvkSignup() {
   // The game ID this browser signed up with (or looked up), so the entry and turn show on return visits.
   const [gameId, setGameId] = useStoredString("kvk:gameId");
   const entry = useQuery(api.kvk.players.get, gameId ? { gameId } : "skip");
-  const loading = gameId === undefined || (!!gameId && entry === undefined);
+  // Castle battle team, once the admin shows the teams. Players in a team can open the page without a sign-up.
+  const battle = useQuery(api.kvk.battle.mine, gameId ? { gameId } : "skip");
+  const loading = gameId === undefined || (!!gameId && (entry === undefined || battle === undefined));
   const { t, lang } = useLanguage();
 
   return (
@@ -73,8 +79,8 @@ export function KvkSignup() {
         title={t("signup.title")}
         description={t("signup.desc")}
       />
-      {loading || settings === undefined ? null : gameId && entry ? (
-        <PlayerArea gameId={gameId} entry={entry} onSwitch={() => setGameId(null)} />
+      {loading || settings === undefined ? null : gameId && (entry || battle) ? (
+        <PlayerArea gameId={gameId} entry={entry ?? null} battle={battle ?? null} onSwitch={() => setGameId(null)} />
       ) : settings.signupsOpen ? (
         <>
           {settings.closesAt !== null && (
@@ -91,24 +97,41 @@ export function KvkSignup() {
   );
 }
 
-function PlayerArea({ gameId, entry, onSwitch }: { gameId: string; entry: Entry; onSwitch: () => void }) {
-  const turns = useQuery(api.kvk.players.myTurns, { gameId });
+type Battle = NonNullable<FunctionReturnType<typeof api.kvk.battle.mine>>;
+
+function PlayerArea({
+  gameId,
+  entry,
+  battle,
+  onSwitch,
+}: {
+  gameId: string;
+  entry: Entry | null;
+  battle: Battle | null;
+  onSwitch: () => void;
+}) {
+  const turns = useQuery(api.kvk.players.myTurns, entry ? { gameId } : "skip");
   const { t } = useLanguage();
+  const who = entry ?? battle?.player ?? { name: gameId, alliance: "" };
 
   return (
     <>
       <Card size="sm">
         <CardContent className="flex items-center gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm font-bold text-primary">
-            {entry.name.slice(0, 2).toUpperCase()}
+            {who.name.slice(0, 2).toUpperCase()}
           </span>
           <div className="min-w-0 flex-1">
             <p className="flex font-semibold">
-              <PlayerName player={entry} />
+              <PlayerName player={who} />
             </p>
             <p className="text-xs text-muted-foreground">
               ID <span className="font-mono">{gameId}</span>
-              <span className="text-success"> · {t("signup.signedUp")}</span>
+              {entry ? (
+                <span className="text-success"> · {t("signup.signedUp")}</span>
+              ) : (
+                <span> · {t("battle.notSignedUp")}</span>
+              )}
             </p>
           </div>
           <Button variant="ghost" size="sm" onClick={onSwitch}>
@@ -118,13 +141,105 @@ function PlayerArea({ gameId, entry, onSwitch }: { gameId: string; entry: Entry;
         </CardContent>
       </Card>
 
-      {turns && <MyTurns turns={turns} entry={entry} />}
+      {battle && <MyBattle battle={battle} />}
+      {entry && turns && <MyTurns turns={turns} entry={entry} />}
 
-      <Notice icon={Lock} title={t("final.title")}>
-        {t("final.body")}
-      </Notice>
-      <EntrySummary entry={entry} />
+      {entry && (
+        <>
+          <Notice icon={Lock} title={t("final.title")}>
+            {t("final.body")}
+          </Notice>
+          <EntrySummary entry={entry} />
+        </>
+      )}
     </>
+  );
+}
+
+const RATIO_STYLE = [
+  { key: "infantry", bar: "bg-sky-500", text: "text-sky-300" },
+  { key: "cavalry", bar: "bg-amber-500", text: "text-amber-300" },
+  { key: "archer", bar: "bg-emerald-500", text: "text-emerald-300" },
+] as const;
+
+// The player's castle battle plan: team, where it fights, troop ratio and joiner heroes.
+export function MyBattle({ battle }: { battle: Battle }) {
+  const { t } = useLanguage();
+  const heroes = [
+    { id: battle.rallyHero, label: t("battle.rallyHero"), icon: Swords, tone: "text-rose-300" },
+    { id: battle.garrisonHero, label: t("battle.garrisonHero"), icon: ShieldPlus, tone: "text-emerald-300" },
+  ];
+  return (
+    <Card className="ring-primary/40">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Castle className="size-5 text-primary" />
+          {t("battle.title")}
+        </CardTitle>
+        <CardDescription>{t("battle.desc")}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3 md:grid-cols-3">
+        <div className="flex flex-col gap-1 rounded-lg bg-muted p-3">
+          <p className="text-xs font-medium text-muted-foreground">{t("battle.team")}</p>
+          <p className="text-xl font-bold text-primary">{battle.team}</p>
+          {(battle.alliance || battle.position) && (
+            <p className="flex items-center gap-1.5 text-sm">
+              {battle.alliance && <AllianceTag alliance={battle.alliance} className="h-5 px-1.5 text-xs" />}
+              {battle.position && (
+                <span>
+                  <span className="text-muted-foreground">{t("battle.position")}: </span>
+                  <span className="font-semibold">{battle.position}</span>
+                </span>
+              )}
+            </p>
+          )}
+          <p className="text-xs text-muted-foreground">{t("battle.seat", { n: battle.seat, total: battle.size })}</p>
+          <p className="flex items-center gap-1 text-sm font-medium text-warning">
+            <Crown className="size-3.5" />
+            {battle.leader === null ? t("battle.youLead") : t("battle.leader", { name: battle.leader })}
+          </p>
+        </div>
+        {battle.ratio && (
+          <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
+            <p className="text-xs font-medium text-muted-foreground">{t("battle.ratio")}</p>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              {RATIO_STYLE.map(({ key, text }) => (
+                <div key={key}>
+                  <p className={cn("font-mono text-2xl font-bold", text)}>{battle.ratio![key]}%</p>
+                  <p className="text-xs text-muted-foreground">{t(`battle.${key}`)}</p>
+                </div>
+              ))}
+            </div>
+            <div className="flex h-2 overflow-hidden rounded-full bg-white/10">
+              {RATIO_STYLE.map(({ key, bar }) => (
+                <span key={key} className={bar} style={{ width: `${battle.ratio![key]}%` }} />
+              ))}
+            </div>
+          </div>
+        )}
+        {(battle.rallyHero || battle.garrisonHero) && (
+          <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
+            {heroes.map(({ id, label, icon: Icon, tone }) => {
+              const hero = id ? HERO_BY_ID.get(id) : undefined;
+              if (!hero) return null;
+              return (
+                <div key={label} className="flex items-center gap-3">
+                  <HeroPortrait hero={hero} className="size-12 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Icon className={cn("size-3.5", tone)} />
+                      {label}
+                    </p>
+                    <p className="font-semibold">{hero.name}</p>
+                  </div>
+                </div>
+              );
+            })}
+            <p className="text-xs text-muted-foreground">{t("battle.heroHint")}</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -142,7 +257,11 @@ function ClosedArea({ onFound }: { onFound: (gameId: string) => void }) {
     if (!/^\d{3,15}$/.test(gameId)) return void toast.error(t("lookup.badId"));
     setBusy(true);
     try {
-      if (await convex.query(api.kvk.players.get, { gameId })) onFound(gameId);
+      const [entry, battle] = await Promise.all([
+        convex.query(api.kvk.players.get, { gameId }),
+        convex.query(api.kvk.battle.mine, { gameId }),
+      ]);
+      if (entry || battle) onFound(gameId);
       else setMissing(gameId);
     } catch (err) {
       toast.error(errorMessage(err));

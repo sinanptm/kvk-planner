@@ -104,6 +104,9 @@ export default defineSchema({
     locked: v.optional(v.boolean()),
     // Troop ratio every member should send, in percent (adds up to 100). Missing means not set.
     ratio: v.optional(ratioValidator),
+    // The alliance the team plays for, and where it fights (one of TEAM_POSITIONS in lib/battle.ts).
+    alliance: v.optional(v.string()),
+    position: v.optional(v.string()),
   }),
 
   // What the admin noted about a player for the castle battle.
@@ -139,5 +142,7 @@ export default defineSchema({
     schedulePublished: v.boolean(),
     // Day 1 of KvK prep as "YYYY-MM-DD" (UTC). Day 2 and Day 4 follow from it.
     startDate: v.optional(v.string()),
+    // True once players can see their castle battle team on the sign-up page.
+    battlePublished: v.optional(v.boolean()),
   }),
 });

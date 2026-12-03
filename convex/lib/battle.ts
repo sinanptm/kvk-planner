@@ -4,6 +4,9 @@ export const MAX_SEATS = 100;
 export const MAX_TEAMS = 50;
 export const MAX_TEAM_NAME = 40;
 
+// Where a team fights in the castle battle.
+export const TEAM_POSITIONS = ["Castle", "Turret 1", "Turret 2", "Turret 3", "Turret 4", "Counter rally", "Reserve"] as const;
+
 // Troop ratio in percent: whole numbers that add up to 100.
 export type Ratio = { infantry: number; cavalry: number; archer: number };
 export const isRatio = (r: Ratio) =>

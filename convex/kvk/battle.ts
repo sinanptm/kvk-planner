@@ -2,9 +2,9 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { ratioValidator } from "../schema";
-import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byLevel, isRatio, spreadHeroes } from "../lib/battle";
+import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, TEAM_POSITIONS, byLevel, isRatio, spreadHeroes } from "../lib/battle";
 import { HERO_BY_ID } from "../lib/heroes";
-import { MAX_PLAYERS, canView, isAdmin, requireAdmin } from "../lib/data";
+import { MAX_PLAYERS, canView, isAdmin, requireAdmin, settingsRow } from "../lib/data";
 import { ALLIANCES } from "../lib/kvk";
 
 // Castle battle teams. Players come from the alliance member lists (see lookup.ts).
@@ -53,23 +53,28 @@ export const board = query({
   args: { password: v.string() },
   handler: async (ctx, { password }) => {
     if (!canView(password)) return null;
-    const [teams, members, round, heroPlan] = await Promise.all([
+    const [teams, members, round, heroPlan, settings] = await Promise.all([
       listTeams(ctx),
       listMembers(ctx),
       ctx.db.query("mysticRound").first(),
       ctx.db.query("heroPlan").first(),
+      ctx.db.query("settings").first(),
     ]);
     return {
       // Set while Mystic Trial scores are loading: how many alliances are done.
       loading: round && round.left.length > 0 ? { done: round.total - round.left.length, total: round.total } : null,
       canEdit: isAdmin(password),
-      teams: teams.map(({ _id, name, seats, members, locked, ratio }) => ({
+      // Whether players can see their team.
+      published: settings?.battlePublished ?? false,
+      teams: teams.map(({ _id, name, seats, members, locked, ratio, alliance, position }) => ({
         _id,
         name,
         seats: seats ?? null,
         members,
         locked: locked ?? false,
         ratio: ratio ?? null,
+        alliance: alliance ?? null,
+        position: position ?? null,
       })),
       // The joiner heroes picked on the Heroes page.
       joinHeroes: { rally: heroPlan?.rallyJoin ?? [], garrison: heroPlan?.garrisonJoin ?? [] },
@@ -116,8 +121,11 @@ export const updateTeam = mutation({
     locked: v.optional(v.boolean()),
     // null takes the ratio away.
     ratio: v.optional(v.nullable(ratioValidator)),
+    // null clears them.
+    alliance: v.optional(v.nullable(v.string())),
+    position: v.optional(v.nullable(v.string())),
   },
-  handler: async (ctx, { password, teamId, name, seats, locked, ratio }) => {
+  handler: async (ctx, { password, teamId, name, seats, locked, ratio, alliance, position }) => {
     requireAdmin(password);
     const team = await teamOrThrow(ctx, teamId);
     if (seats !== undefined && team.locked) throw new ConvexError(`${team.name} is locked. Unlock it first.`);
@@ -128,8 +136,12 @@ export const updateTeam = mutation({
         throw new ConvexError(`This team already has ${team.members.length} players. Take some out first.`);
     }
     if (ratio && !isRatio(ratio)) throw new ConvexError("The troop ratio must be whole numbers that add up to 100.");
+    if (alliance && !(ALLIANCES as readonly string[]).includes(alliance)) throw new ConvexError("Unknown alliance.");
+    if (position && !(TEAM_POSITIONS as readonly string[]).includes(position)) throw new ConvexError("Unknown position.");
     await ctx.db.patch("battleTeams", teamId, {
       ...(ratio !== undefined && { ratio: ratio ?? undefined }),
+      ...(alliance !== undefined && { alliance: alliance ?? undefined }),
+      ...(position !== undefined && { position: position ?? undefined }),
       ...(name !== undefined && { name: cleanName(name) }),
       ...(seats !== undefined && { seats: seats ?? undefined }),
       ...(locked !== undefined && { locked }),
@@ -250,5 +262,50 @@ export const setHero = mutation({
     if (hero !== null && !HERO_BY_ID.has(hero)) throw new ConvexError("Unknown hero.");
     await saveHero(ctx, gameId, kind, hero ?? undefined);
     return null;
+  },
+});
+
+// Shows or hides the teams on the players' page.
+export const setPublished = mutation({
+  args: { password: v.string(), published: v.boolean() },
+  handler: async (ctx, { password, published }) => {
+    requireAdmin(password);
+    const row = await settingsRow(ctx);
+    await ctx.db.patch("settings", row._id, { battlePublished: published });
+    return null;
+  },
+});
+
+// A player's own castle battle plan, once the admin shows the teams. Null when hidden or not in a team.
+// Like the rest of the players' page, anyone who knows a game ID can see it.
+export const mine = query({
+  args: { gameId: v.string() },
+  handler: async (ctx, { gameId: raw }) => {
+    const settings = await ctx.db.query("settings").first();
+    if (!settings?.battlePublished) return null;
+    const gameId = raw.trim();
+    const team = (await listTeams(ctx)).find((t) => t.members.includes(gameId));
+    if (!team) return null;
+    const [rosters, note] = await Promise.all([ctx.db.query("rosters").take(ALLIANCES.length), noteFor(ctx, gameId)]);
+    const nameOf = (id: string) => {
+      for (const r of rosters) {
+        const m = r.members.find((x) => x.gameId === id);
+        if (m) return { name: m.name, alliance: r.alliance };
+      }
+      return null;
+    };
+    const seat = team.members.indexOf(gameId);
+    return {
+      player: nameOf(gameId),
+      team: team.name,
+      alliance: team.alliance ?? null,
+      position: team.position ?? null,
+      ratio: team.ratio ?? null,
+      seat: seat + 1,
+      size: team.members.length,
+      leader: seat === 0 ? null : (nameOf(team.members[0])?.name ?? null),
+      rallyHero: note?.rallyHero ?? null,
+      garrisonHero: note?.garrisonHero ?? null,
+    };
   },
 });
