@@ -76,8 +76,9 @@ export function KvkSignup() {
     <>
       <PageHeader
         eyebrow={settings?.eventName ?? "KvK"}
-        title={t("signup.title")}
-        description={t("signup.desc")}
+        // With prep hidden, the page is only for finding your castle battle team.
+        title={settings && !settings.showPrep ? t("castle.title") : t("signup.title")}
+        description={settings && !settings.showPrep ? t("castle.desc") : t("signup.desc")}
       />
       {loading || settings === undefined ? null : gameId && (entry || battle) ? (
         <PlayerArea
@@ -97,7 +98,7 @@ export function KvkSignup() {
           <SignupForm onSignedUp={setGameId} />
         </>
       ) : (
-        <ClosedArea onFound={setGameId} showNotice={settings.showPrep} />
+        <ClosedArea onFound={setGameId} castleOnly={!settings.showPrep} />
       )}
     </>
   );
@@ -304,8 +305,8 @@ export function MyBattle({ battle }: { battle: Battle }) {
 }
 
 // Sign-ups closed: no new entries, but players who already signed up can still open theirs.
-// The sign-ups closed notice is only about prep turns, so it goes away once prep is hidden.
-function ClosedArea({ onFound, showNotice }: { onFound: (gameId: string) => void; showNotice: boolean }) {
+// Sign-ups closed: look up an entry. With prep hidden (castleOnly) it only looks for a castle battle team.
+function ClosedArea({ onFound, castleOnly }: { onFound: (gameId: string) => void; castleOnly: boolean }) {
   const convex = useConvex();
   const { t } = useLanguage();
   const [raw, setRaw] = useState("");
@@ -322,7 +323,7 @@ function ClosedArea({ onFound, showNotice }: { onFound: (gameId: string) => void
         convex.query(api.kvk.players.get, { gameId }),
         convex.query(api.kvk.battle.mine, { gameId }),
       ]);
-      if (entry || battle) onFound(gameId);
+      if (battle || (entry && !castleOnly)) onFound(gameId);
       else setMissing(gameId);
     } catch (err) {
       toast.error(errorMessage(err));
@@ -339,13 +340,13 @@ function ClosedArea({ onFound, showNotice }: { onFound: (gameId: string) => void
         void open(id);
       }}
     >
-      {showNotice && (
+      {!castleOnly && (
         <Notice icon={Lock} title={t("closed.title")}>
           {t("closed.body")}
         </Notice>
       )}
       <IdCheck
-        title={t("closed.lookupTitle")}
+        title={t(castleOnly ? "castle.lookupTitle" : "closed.lookupTitle")}
         value={raw}
         onChange={setRaw}
         onPick={(picked) => {
@@ -353,11 +354,11 @@ function ClosedArea({ onFound, showNotice }: { onFound: (gameId: string) => void
           void open(picked);
         }}
         result={null}
-        message={missing === id ? t("closed.notFound") : null}
+        message={missing === id ? t(castleOnly ? "castle.notFound" : "closed.notFound") : null}
         checking={busy}
       />
       <Button type="submit" className="h-12 self-start px-8 text-base" disabled={busy}>
-        {busy ? t("lookup.checking") : t("closed.open")}
+        {busy ? t("lookup.checking") : t(castleOnly ? "castle.open" : "closed.open")}
         <Search data-icon="inline-end" />
       </Button>
     </form>
