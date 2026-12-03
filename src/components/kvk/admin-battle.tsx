@@ -5,7 +5,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { DEFAULT_SEATS, MAX_SEATS, MAX_TEAM_NAME, fillTeams, movePlayers, swapPlayers } from "@convex/lib/battle";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarOff, Castle, ChevronDown, ClipboardCopy, Crown, Lock, Plus, RefreshCw, Search, Shield, Sparkles, Swords, TowerControl, Trash2, Wand2, X } from "lucide-react";
+import { CalendarOff, Castle, ClipboardCopy, Crown, Lock, Plus, RefreshCw, Search, Shield, Sparkles, Swords, TowerControl, Trash2, Wand2, X } from "lucide-react";
 import { parseAsArrayOf, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -177,7 +177,10 @@ function useLayoutDraft(saved: Team[], saveLayout: BattleActions["saveLayout"]) 
 
 // One column per team, with everyone who is not in a team on the left.
 export function BattleBoard({ data, actions }: { data: Board; actions: BattleActions }) {
-  const { canEdit, players } = data;
+  const { canEdit } = data;
+  // Leave marks shown before the server confirms them.
+  const [leaveDraft, setLeaveDraft] = useState<Record<string, boolean>>({});
+  const players = data.players.map((p) => (p.gameId in leaveDraft ? { ...p, leave: leaveDraft[p.gameId] } : p));
   const { teams, apply, flush, unsaved } = useLayoutDraft(data.teams, actions.saveLayout);
   const [selected, setSelected] = useState<string[]>([]);
   // The player waiting for a swap partner.
@@ -201,8 +204,8 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   );
   const found = search.trim() ? searchPlayers(inAlliances, search) : inAlliances;
   const pool = found.filter((p) => !p.leave);
-  const away = found.filter((p) => p.leave);
-  const [showAway, setShowAway] = useState(false);
+  // Everyone on leave, whatever the filters.
+  const away = players.filter((p) => p.leave);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -232,6 +235,31 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
     if (a === b) return;
     if (locked.has(a) || locked.has(b)) return void toast.error("Players who are locked or on leave can't be swapped.");
     apply(swapPlayers(teams, a, b));
+  };
+
+  // Shown at once; saved right away (the server also takes them out of their team).
+  const setLeave = (gameIds: string[], leave: boolean) => {
+    setSelected([]);
+    const ids = gameIds.filter((id) => byId.has(id) && playerOf(id).leave !== leave);
+    if (ids.length === 0) return;
+    const mark = (value: boolean | undefined) =>
+      setLeaveDraft((d) => {
+        const next = { ...d };
+        for (const id of ids) {
+          if (value === undefined) delete next[id];
+          else next[id] = value;
+        }
+        return next;
+      });
+    mark(leave);
+    if (leave) apply(teams.map((t) => ({ ...t, members: t.members.filter((m) => !ids.includes(m)) })));
+    void run(async () => {
+      try {
+        await Promise.all(ids.map((id) => actions.setLeave(id, leave)));
+      } finally {
+        mark(undefined);
+      }
+    });
   };
 
   const makeLeader = (team: Team, gameId: string) =>
@@ -268,7 +296,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
       number={number}
       leader={leader}
       active={selected.includes(p.gameId) || swapping === p.gameId}
-      draggable={canEdit && !p.leave}
+      draggable={canEdit}
       onTap={() => tap(p.gameId)}
       onRemove={canEdit && swapOnDrop && !p.locked ? () => moveTo([p.gameId], null) : undefined}
       drop={swapOnDrop ? dropOn((from) => swapWith(from, p.gameId)) : undefined}
@@ -370,7 +398,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
       <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <section
           className="flex flex-col gap-2.5 rounded-xl border bg-card p-3 lg:sticky lg:top-20"
-          {...dropOn((gameId) => moveTo([gameId], null))}
+          {...dropOn((gameId) => (playerOf(gameId).leave ? setLeave([gameId], false) : moveTo([gameId], null)))}
         >
           <div className="flex items-baseline justify-between">
             <h3 className="text-sm font-semibold">Not in a team</h3>
@@ -390,30 +418,6 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
             {pool.map((p) => tile(p, rank.get(p.gameId)!, false, false))}
             {pool.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nobody here.</p>}
           </div>
-          {away.length > 0 && (
-            <div className="flex flex-col gap-1 border-t pt-2">
-              <button
-                type="button"
-                aria-expanded={showAway}
-                onClick={() => setShowAway((s) => !s)}
-                className="flex h-9 items-center justify-between rounded-md px-1 text-sm font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <span className="flex items-center gap-1.5">
-                  <CalendarOff className="size-4 text-muted-foreground" />
-                  On leave
-                </span>
-                <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                  {away.length}
-                  <ChevronDown className={cn("size-4 transition-transform", showAway && "rotate-180")} />
-                </span>
-              </button>
-              {showAway && (
-                <div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
-                  {away.map((p) => tile(p, rank.get(p.gameId)!, false, false))}
-                </div>
-              )}
-            </div>
-          )}
         </section>
 
         <div className="flex min-w-0 flex-col gap-2">
@@ -425,13 +429,44 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
           )}
           {/* Teams sit side by side and scroll sideways when they don't fit. */}
           <div className="relative flex items-start gap-2 overflow-x-auto pb-2">
+            {/* Players who won't come. Drop someone here to mark them on leave. */}
+            <section
+              aria-label="On leave"
+              className="flex w-64 shrink-0 flex-col gap-2 rounded-xl border border-dashed border-red-400/30 bg-red-950/15 p-2"
+              {...dropOn((gameId) => setLeave([gameId], true))}
+            >
+              <div className="flex items-center gap-2.5 border-b border-red-400/20 p-1 pb-2.5">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-red-500/15 text-red-300">
+                  <CalendarOff className="size-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="px-1 text-base font-bold">On leave</h3>
+                  <p className="px-1 text-xs text-muted-foreground">
+                    <span className="font-semibold text-foreground">{away.length}</span>{" "}
+                    {away.length === 1 ? "player" : "players"} not coming
+                  </p>
+                </div>
+              </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                {away.map((p) => tile(p, rank.get(p.gameId)!, false, false))}
+                {away.length === 0 && (
+                  <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
+                    Nobody yet.{canEdit && " Drag a player here, or tap one and press Mark on leave."}
+                  </p>
+                )}
+              </div>
+            </section>
             {teams.map((t) => {
               const { icon: Icon, badge } = teamIcon(t.name);
               return (
                 <section
                   key={t._id}
                   className="flex w-72 shrink-0 flex-col gap-2 rounded-xl border bg-card p-2"
-                  {...dropOn((gameId) => moveTo([gameId], t._id))}
+                  {...dropOn((gameId) =>
+                    playerOf(gameId).leave
+                      ? toast.error(`${playerOf(gameId).name} is on leave. Bring them back first.`)
+                      : moveTo([gameId], t._id),
+                  )}
                 >
                   <div className="flex flex-col gap-2 border-b p-1 pb-2.5">
                     <div className="flex items-center gap-2.5">
@@ -545,16 +580,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
           }}
           onLeader={makeLeader}
           onLocked={(gameId, locked) => void run(() => actions.setLocked(gameId, locked))}
-          onLeave={(gameIds, leave) => {
-            setSelected([]);
-            void runAfterSave(() => Promise.all(gameIds.map((id) => actions.setLeave(id, leave))));
-            const n = gameIds.length;
-            toast.success(
-              leave
-                ? `${n === 1 ? playerOf(gameIds[0]).name : `${n} players`} marked on leave.`
-                : `${n === 1 ? playerOf(gameIds[0]).name : `${n} players`} back from leave.`,
-            );
-          }}
+          onLeave={setLeave}
           onClose={() => setSelected([])}
         />
       )}
