@@ -2,10 +2,13 @@
 
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
-import { MAX_SEATS, MAX_TEAM_NAME, fillTeams, movePlayers, swapPlayers } from "@convex/lib/battle";
+import { MAX_SEATS, MAX_TEAM_NAME, fillTeams, isRatio, movePlayers, swapPlayers, type Ratio } from "@convex/lib/battle";
+import { HEROES, HERO_BY_ID } from "@convex/lib/heroes";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarOff, Castle, ClipboardCopy, Crown, Lock, LockOpen, Plus, RefreshCw, Search, Shield, Sparkles, Swords, TowerControl, Trash2, Wand2, X } from "lucide-react";
+import { CalendarOff, Castle, ClipboardCopy, Crown, Lock, LockOpen, Plus, RefreshCw, Search, Shield, ShieldPlus, Sparkles, Swords, TowerControl, Trash2, UserRoundCog, Wand2, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { parseAsArrayOf, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -14,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { copyText, errorMessage, refreshToast } from "@/lib/client";
 import { ALLIANCES, ALLIANCE_STYLES, searchPlayers, tcLabelFull } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
+import { HeroPortrait } from "./admin-heroes";
 import { AllianceTag } from "./alliance-tag";
 import { ConfirmButton } from "./confirm-button";
 import { PasswordExpired } from "./password-expired";
@@ -29,13 +33,30 @@ type Draft = Record<TeamId, string[]>;
 // Everything the board saves. Kept apart from the board so it can be shown with any data.
 export type BattleActions = {
   addTeam: (name: string) => Promise<unknown>;
-  updateTeam: (teamId: TeamId, fields: { name?: string; seats?: number | null; locked?: boolean }) => Promise<unknown>;
+  updateTeam: (
+    teamId: TeamId,
+    fields: { name?: string; seats?: number | null; locked?: boolean; ratio?: Ratio | null },
+  ) => Promise<unknown>;
   deleteTeam: (teamId: TeamId) => Promise<unknown>;
   saveLayout: (draft: Draft) => Promise<unknown>;
   setLocked: (gameId: string, locked: boolean) => Promise<unknown>;
   setLeave: (gameId: string, leave: boolean) => Promise<unknown>;
   refresh: () => Promise<Parameters<typeof refreshToast>[0]>;
+  // Returns how many players got heroes.
+  assignHeroes: () => Promise<number>;
+  setHero: (gameId: string, kind: HeroKind, hero: string | null) => Promise<unknown>;
 };
+
+type HeroKind = "rally" | "garrison";
+
+const RATIO_PARTS: { key: keyof Ratio; short: string; label: string; color: string; text: string }[] = [
+  { key: "infantry", short: "Inf", label: "Infantry", color: "bg-sky-500", text: "text-sky-300" },
+  { key: "cavalry", short: "Cav", label: "Cavalry", color: "bg-amber-500", text: "text-amber-300" },
+  { key: "archer", short: "Arc", label: "Archer", color: "bg-emerald-500", text: "text-emerald-300" },
+];
+
+const ratioText = (r: Ratio) => `${r.infantry}/${r.cavalry}/${r.archer} (Inf/Cav/Arc)`;
+const heroName = (id: string | null) => (id ? (HERO_BY_ID.get(id)?.name ?? id) : null);
 
 // Moves show at once and are saved together after this pause, so moving someone around costs one save.
 const SAVE_DELAY_MS = 2000;
@@ -80,6 +101,8 @@ export function AdminBattle({ password, onLogout }: { password: string; onLogout
   const setLeave = useMutation(api.kvk.battle.setLeave);
   const saveLayout = useMutation(api.kvk.battle.saveLayout);
   const refresh = useAction(api.kvk.lookup.refreshRosters);
+  const assignHeroes = useMutation(api.kvk.battle.assignHeroes);
+  const setHero = useMutation(api.kvk.battle.setHero);
 
   if (data === null) return <PasswordExpired onLogout={onLogout} />;
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
@@ -98,6 +121,8 @@ export function AdminBattle({ password, onLogout }: { password: string; onLogout
         setLocked: (gameId, locked) => setLocked({ password, gameId, locked }),
         setLeave: (gameId, leave) => setLeave({ password, gameId, leave }),
         refresh: () => refresh({ password }),
+        assignHeroes: () => assignHeroes({ password }),
+        setHero: (gameId, kind, hero) => setHero({ password, gameId, kind, hero }),
       }}
     />
   );
@@ -178,6 +203,7 @@ function useLayoutDraft(saved: Team[], saveLayout: BattleActions["saveLayout"]) 
 // One column per team, with everyone who is not in a team on the left.
 export function BattleBoard({ data, actions }: { data: Board; actions: BattleActions }) {
   const { canEdit } = data;
+  const router = useRouter();
   // Leave marks shown before the server confirms them.
   const [leaveDraft, setLeaveDraft] = useState<Record<string, boolean>>({});
   const players = data.players.map((p) => (p.gameId in leaveDraft ? { ...p, leave: leaveDraft[p.gameId] } : p));
@@ -195,7 +221,19 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   const byId = new Map(players.map((p) => [p.gameId, p]));
   // Someone in a team who has since left our alliances.
   const playerOf = (gameId: string): Player =>
-    byId.get(gameId) ?? { gameId, name: `Left (${gameId})`, alliance: "", tcLevel: 0, mystic: 0, power: 0, kills: 0, locked: false, leave: false };
+    byId.get(gameId) ?? {
+      gameId,
+      name: `Left (${gameId})`,
+      alliance: "",
+      tcLevel: 0,
+      mystic: 0,
+      power: 0,
+      kills: 0,
+      locked: false,
+      leave: false,
+      rallyHero: null,
+      garrisonHero: null,
+    };
   const rank = new Map(players.map((p, i) => [p.gameId, i + 1]));
   const teamOf = new Map(teams.flatMap((t) => t.members.map((m) => [m, t] as const)));
 
@@ -294,10 +332,11 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
     },
   });
 
-  const tile = (p: Player, number: number, leader: boolean, swapOnDrop: boolean) => (
+  const tile = (p: Player, number: number, leader: boolean, swapOnDrop: boolean, showHeroes = false) => (
     <PlayerTile
       key={p.gameId}
       player={p}
+      showHeroes={showHeroes}
       number={number}
       leader={leader}
       active={selected.includes(p.gameId) || swapping === p.gameId}
@@ -310,7 +349,18 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
 
   const copyTeam = (t: Team) =>
     copyText(
-      [t.name, ...t.members.map((m, i) => `${i + 1}. ${playerOf(m).name}${i === 0 ? " (leader)" : ""}`)].join("\n"),
+      [
+        t.name,
+        ...(t.ratio ? [`Troops: ${ratioText(t.ratio)}`] : []),
+        ...t.members.map((m, i) => {
+          const p = playerOf(m);
+          const heroes = [
+            p.rallyHero && `rally ${heroName(p.rallyHero)}`,
+            p.garrisonHero && `garrison ${heroName(p.garrisonHero)}`,
+          ].filter(Boolean);
+          return `${i + 1}. ${p.name}${i === 0 ? " (leader)" : ""}${heroes.length ? ` — ${heroes.join(", ")}` : ""}`;
+        }),
+      ].join("\n"),
       `${t.name} copied`,
     );
 
@@ -357,6 +407,45 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
             >
               Clear players
             </ConfirmButton>
+            {data.joinHeroes.rally.length + data.joinHeroes.garrison.length === 0 ? (
+              <Button
+                variant="outline"
+                className="h-10"
+                onClick={() =>
+                  toast.error("Pick rally and garrison joiner heroes first.", {
+                    action: { label: "Heroes page", onClick: () => router.push("/admin/heroes") },
+                  })
+                }
+              >
+                <UserRoundCog data-icon="inline-start" />
+                Assign heroes
+              </Button>
+            ) : (
+              <ConfirmButton
+                title="Assign heroes to every team?"
+                description={
+                  <>
+                    Each player in a team gets one rally hero and one garrison hero from the{" "}
+                    <Link href="/admin/heroes" className="underline">
+                      Heroes page
+                    </Link>
+                    , taken in turn so each team has a mix. Heroes already given are replaced.
+                  </>
+                }
+                actionLabel="Assign heroes"
+                variant="outline"
+                className="h-10"
+                onConfirm={() =>
+                  runAfterSave(async () => {
+                    const count = await actions.assignHeroes();
+                    toast.success(`Gave heroes to ${count} ${count === 1 ? "player" : "players"}.`);
+                  })
+                }
+              >
+                <UserRoundCog data-icon="inline-start" />
+                Assign heroes
+              </ConfirmButton>
+            )}
             <Button
               className="h-10"
               disabled={busy || teams.every((t) => t.locked)}
@@ -567,9 +656,15 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                         </ConfirmButton>
                       )}
                     </div>
+                    <RatioEditor
+                      key={t.ratio ? ratioText(t.ratio) : "none"}
+                      ratio={t.ratio}
+                      canEdit={canEdit}
+                      onSave={(ratio) => runAfterSave(() => actions.updateTeam(t._id, { ratio }))}
+                    />
                   </div>
                   <div className="flex min-w-0 flex-col gap-1 overscroll-contain p-0.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-                    {t.members.map((m, i) => tile(playerOf(m), i + 1, i === 0, !t.locked))}
+                    {t.members.map((m, i) => tile(playerOf(m), i + 1, i === 0, !t.locked, true))}
                     {t.members.length === 0 && (
                       <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
                         No players yet. The first one leads.
@@ -627,6 +722,8 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
           onLeader={makeLeader}
           onLocked={(gameId, locked) => void run(() => actions.setLocked(gameId, locked))}
           onLeave={setLeave}
+          joinHeroes={data.joinHeroes}
+          onHero={(gameId, kind, hero) => void run(() => actions.setHero(gameId, kind, hero))}
           onClose={() => setSelected([])}
         />
       )}
@@ -667,6 +764,7 @@ function AddTeam({ taken, onAdd }: { taken: string[]; onAdd: (name: string) => P
 
 function PlayerTile({
   player: p,
+  showHeroes,
   number,
   leader,
   active,
@@ -676,6 +774,8 @@ function PlayerTile({
   drop,
 }: {
   player: Player;
+  // In a team: show the player's rally and garrison heroes.
+  showHeroes: boolean;
   number: number;
   leader: boolean;
   active: boolean;
@@ -734,6 +834,12 @@ function PlayerTile({
             {formatPower(p.power)}
           </span>
         </span>
+        {showHeroes && (p.rallyHero || p.garrisonHero) && (
+          <span className="flex w-full items-center gap-2 pt-0.5 text-[11px]">
+            <TileHero kind="rally" id={p.rallyHero} />
+            <TileHero kind="garrison" id={p.garrisonHero} />
+          </span>
+        )}
       </button>
       {removable && (
         <Button
@@ -764,6 +870,8 @@ function SelectionBar({
   onLeader,
   onLocked,
   onLeave,
+  joinHeroes,
+  onHero,
   onClose,
 }: {
   players: Player[];
@@ -778,6 +886,8 @@ function SelectionBar({
   onLeader: (team: Team, gameId: string) => void;
   onLocked: (gameId: string, locked: boolean) => void;
   onLeave: (gameIds: string[], leave: boolean) => void;
+  joinHeroes: Board["joinHeroes"];
+  onHero: (gameId: string, kind: HeroKind, hero: string | null) => void;
   onClose: () => void;
 }) {
   const one = players.length === 1 ? players[0] : null;
@@ -855,6 +965,166 @@ function SelectionBar({
           </Button>
         )}
       </div>
+      {one && team && (
+        <div className="flex flex-wrap items-center gap-3">
+          <HeroSelect
+            kind="rally"
+            value={one.rallyHero}
+            picked={joinHeroes.rally}
+            disabled={!canEdit || busy}
+            onChange={(hero) => onHero(one.gameId, "rally", hero)}
+          />
+          <HeroSelect
+            kind="garrison"
+            value={one.garrisonHero}
+            picked={joinHeroes.garrison}
+            disabled={!canEdit || busy}
+            onChange={(hero) => onHero(one.gameId, "garrison", hero)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const HERO_KIND = {
+  rally: { label: "Rally hero", icon: Swords, text: "text-rose-300" },
+  garrison: { label: "Garrison hero", icon: ShieldPlus, text: "text-emerald-300" },
+} as const;
+
+function TileHero({ kind, id }: { kind: HeroKind; id: string | null }) {
+  const hero = id ? HERO_BY_ID.get(id) : undefined;
+  if (!hero) return null;
+  const { label, icon: Icon, text } = HERO_KIND[kind];
+  return (
+    <span className="flex min-w-0 items-center gap-1" title={`${label}: ${hero.name}`}>
+      <Icon className={cn("size-3 shrink-0", text)} aria-label={label} />
+      <HeroPortrait hero={hero} className="size-5 shrink-0 rounded ring-1" />
+      <span className="truncate font-medium">{hero.name}</span>
+    </span>
+  );
+}
+
+// Picks one player's hero. The heroes from the Heroes page come first.
+function HeroSelect({
+  kind,
+  value,
+  picked,
+  disabled,
+  onChange,
+}: {
+  kind: HeroKind;
+  value: string | null;
+  picked: string[];
+  disabled: boolean;
+  onChange: (hero: string | null) => void;
+}) {
+  const { label, icon: Icon, text } = HERO_KIND[kind];
+  const others = HEROES.filter((h) => !picked.includes(h.id));
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Icon className={cn("size-3.5", text)} />
+      {label}
+      <select
+        value={value ?? ""}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value || null)}
+        className="h-8 rounded-md border bg-background px-2 text-sm text-foreground disabled:opacity-60"
+      >
+        <option value="">None</option>
+        {picked.length > 0 && (
+          <optgroup label="From the Heroes page">
+            {picked.map((id) => (
+              <option key={id} value={id}>
+                {heroName(id)}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        <optgroup label="All heroes">
+          {others.map((h) => (
+            <option key={h.id} value={h.id}>
+              {h.name}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+    </label>
+  );
+}
+
+// The troop ratio every member of a team should send, as three percentages.
+function RatioEditor({
+  ratio,
+  canEdit,
+  onSave,
+}: {
+  ratio: Ratio | null;
+  canEdit: boolean;
+  onSave: (ratio: Ratio | null) => Promise<unknown>;
+}) {
+  const [values, setValues] = useState<Record<keyof Ratio, string>>({
+    infantry: ratio ? String(ratio.infantry) : "",
+    cavalry: ratio ? String(ratio.cavalry) : "",
+    archer: ratio ? String(ratio.archer) : "",
+  });
+  const numbers = {
+    infantry: Number(values.infantry || 0),
+    cavalry: Number(values.cavalry || 0),
+    archer: Number(values.archer || 0),
+  };
+  const total = numbers.infantry + numbers.cavalry + numbers.archer;
+  const empty = !values.infantry && !values.cavalry && !values.archer;
+
+  // Saves when the typing leaves the three boxes, if they add up to 100 (or are all empty).
+  const commit = () => {
+    if (empty) return ratio && void onSave(null);
+    if (!isRatio(numbers)) return void toast.error(`The troop ratio must add up to 100 (now ${total}).`);
+    if (ratio && ratioText(ratio) === ratioText(numbers)) return;
+    void onSave(numbers);
+  };
+
+  if (!canEdit && !ratio) return null;
+  return (
+    <div className="flex flex-col gap-1.5 px-1">
+      <div data-ratio className="flex items-center gap-1.5">
+        <span className="mr-auto text-xs text-muted-foreground">Troops</span>
+        {RATIO_PARTS.map((part) =>
+          canEdit ? (
+            <label key={part.key} className={cn("flex items-center gap-1 text-[11px] font-semibold", part.text)} title={part.label}>
+              {part.short}
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={100}
+                aria-label={`${part.label} %`}
+                placeholder="–"
+                value={values[part.key]}
+                onChange={(e) => setValues((v) => ({ ...v, [part.key]: e.target.value }))}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                onBlur={(e) => {
+                  // Only once focus leaves the whole group.
+                  if (!e.currentTarget.closest("[data-ratio]")?.contains(e.relatedTarget as Node | null)) commit();
+                }}
+                className="h-7 w-11 px-1 text-center text-xs text-foreground"
+              />
+            </label>
+          ) : (
+            <span key={part.key} className={cn("text-xs font-semibold", part.text)}>
+              {part.short} {ratio?.[part.key]}%
+            </span>
+          ),
+        )}
+      </div>
+      {!empty && (
+        <div className="flex h-1.5 overflow-hidden rounded-full bg-white/10" title={`Total ${total}%`}>
+          {RATIO_PARTS.map((part) => (
+            <span key={part.key} className={part.color} style={{ width: `${Math.min(numbers[part.key], 100)}%` }} />
+          ))}
+        </div>
+      )}
+      {!empty && total !== 100 && <p className="text-[11px] text-warning">Adds up to {total}, needs 100.</p>}
     </div>
   );
 }

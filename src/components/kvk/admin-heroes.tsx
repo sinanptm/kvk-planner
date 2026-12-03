@@ -277,7 +277,7 @@ function RoleCard({
   );
 }
 
-function HeroPortrait({ hero, className }: { hero: Hero; className?: string }) {
+export function HeroPortrait({ hero, className }: { hero: Hero; className?: string }) {
   return (
     <span className={cn("relative block aspect-square overflow-hidden rounded-lg bg-muted ring-2", RARITY_RING[hero.rarity], className)}>
       <Image src={`/heroes/${hero.id}.webp`} alt={hero.name} fill sizes="96px" className="object-cover" />

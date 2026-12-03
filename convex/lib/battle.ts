@@ -4,6 +4,16 @@ export const MAX_SEATS = 100;
 export const MAX_TEAMS = 50;
 export const MAX_TEAM_NAME = 40;
 
+// Troop ratio in percent: whole numbers that add up to 100.
+export type Ratio = { infantry: number; cavalry: number; archer: number };
+export const isRatio = (r: Ratio) =>
+  [r.infantry, r.cavalry, r.archer].every((n) => Number.isInteger(n) && n >= 0 && n <= 100) &&
+  r.infantry + r.cavalry + r.archer === 100;
+
+// Gives each member one hero from the list, in turn, so every team gets a mix (with 2 heroes: half and half).
+export const spreadHeroes = (members: string[], heroes: string[]) =>
+  heroes.length === 0 ? [] : members.map((gameId, i) => ({ gameId, hero: heroes[i % heroes.length] }));
+
 // seats: the most players a team takes; null or missing means no limit.
 type Seated = { _id: string; seats?: number | null; members: string[] };
 const full = (t: Seated) => t.seats != null && t.members.length >= t.seats;

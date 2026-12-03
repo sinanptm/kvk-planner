@@ -13,6 +13,8 @@ export const rosterMemberValidator = v.object({
   kills: v.optional(v.number()),
 });
 
+export const ratioValidator = v.object({ infantry: v.number(), cavalry: v.number(), archer: v.number() });
+
 export default defineSchema({
   // KvK Appointment Planner. Speedups are stored in minutes, slots are 0–47 (30-minute turns from 00:00 UTC).
   players: defineTable({
@@ -100,6 +102,8 @@ export default defineSchema({
     members: v.array(v.string()),
     // Finished: nobody joins or leaves it (auto-fill and clearing skip it) until it is unlocked.
     locked: v.optional(v.boolean()),
+    // Troop ratio every member should send, in percent (adds up to 100). Missing means not set.
+    ratio: v.optional(ratioValidator),
   }),
 
   // What the admin noted about a player for the castle battle.
@@ -109,6 +113,9 @@ export default defineSchema({
     locked: v.optional(v.boolean()),
     // Not coming to the castle battle: kept out of every team.
     leave: v.optional(v.boolean()),
+    // Hero (id from lib/heroes.ts) to put in the first slot when joining a rally, and when reinforcing a garrison.
+    rallyHero: v.optional(v.string()),
+    garrisonHero: v.optional(v.string()),
   }).index("by_gameId", ["gameId"]),
 
   // Single row: the heroes joiners use in the KvK, as hero ids from lib/heroes.ts, first pick first.

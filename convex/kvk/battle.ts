@@ -1,7 +1,9 @@
 import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
-import { mutation, query, type QueryCtx } from "../_generated/server";
-import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byLevel } from "../lib/battle";
+import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
+import { ratioValidator } from "../schema";
+import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byLevel, isRatio, spreadHeroes } from "../lib/battle";
+import { HERO_BY_ID } from "../lib/heroes";
 import { MAX_PLAYERS, canView, isAdmin, requireAdmin } from "../lib/data";
 import { ALLIANCES } from "../lib/kvk";
 
@@ -36,6 +38,8 @@ async function listMembers(ctx: QueryCtx) {
             kills: m.kills ?? 0,
             locked: note?.locked ?? false,
             leave: note?.leave ?? false,
+            rallyHero: note?.rallyHero ?? null,
+            garrisonHero: note?.garrisonHero ?? null,
           },
         ] as const;
       }),
@@ -49,16 +53,26 @@ export const board = query({
   args: { password: v.string() },
   handler: async (ctx, { password }) => {
     if (!canView(password)) return null;
-    const [teams, members, round] = await Promise.all([
+    const [teams, members, round, heroPlan] = await Promise.all([
       listTeams(ctx),
       listMembers(ctx),
       ctx.db.query("mysticRound").first(),
+      ctx.db.query("heroPlan").first(),
     ]);
     return {
       // Set while Mystic Trial scores are loading: how many alliances are done.
       loading: round && round.left.length > 0 ? { done: round.total - round.left.length, total: round.total } : null,
       canEdit: isAdmin(password),
-      teams: teams.map(({ _id, name, seats, members, locked }) => ({ _id, name, seats: seats ?? null, members, locked: locked ?? false })),
+      teams: teams.map(({ _id, name, seats, members, locked, ratio }) => ({
+        _id,
+        name,
+        seats: seats ?? null,
+        members,
+        locked: locked ?? false,
+        ratio: ratio ?? null,
+      })),
+      // The joiner heroes picked on the Heroes page.
+      joinHeroes: { rally: heroPlan?.rallyJoin ?? [], garrison: heroPlan?.garrisonJoin ?? [] },
       players: members,
     };
   },
@@ -100,8 +114,10 @@ export const updateTeam = mutation({
     // null takes the limit away.
     seats: v.optional(v.nullable(v.number())),
     locked: v.optional(v.boolean()),
+    // null takes the ratio away.
+    ratio: v.optional(v.nullable(ratioValidator)),
   },
-  handler: async (ctx, { password, teamId, name, seats, locked }) => {
+  handler: async (ctx, { password, teamId, name, seats, locked, ratio }) => {
     requireAdmin(password);
     const team = await teamOrThrow(ctx, teamId);
     if (seats !== undefined && team.locked) throw new ConvexError(`${team.name} is locked. Unlock it first.`);
@@ -111,7 +127,9 @@ export const updateTeam = mutation({
       if (seats < team.members.length)
         throw new ConvexError(`This team already has ${team.members.length} players. Take some out first.`);
     }
+    if (ratio && !isRatio(ratio)) throw new ConvexError("The troop ratio must be whole numbers that add up to 100.");
     await ctx.db.patch("battleTeams", teamId, {
+      ...(ratio !== undefined && { ratio: ratio ?? undefined }),
       ...(name !== undefined && { name: cleanName(name) }),
       ...(seats !== undefined && { seats: seats ?? undefined }),
       ...(locked !== undefined && { locked }),
@@ -191,6 +209,46 @@ export const setLeave = mutation({
       for (const team of teams)
         if (team.members.includes(gameId))
           await ctx.db.patch("battleTeams", team._id, { members: team.members.filter((m) => m !== gameId) });
+    return null;
+  },
+});
+
+const heroKind = v.union(v.literal("rally"), v.literal("garrison"));
+const HERO_FIELD = { rally: "rallyHero", garrison: "garrisonHero" } as const;
+
+async function saveHero(ctx: MutationCtx, gameId: string, kind: "rally" | "garrison", hero: string | undefined) {
+  const note = await noteFor(ctx, gameId);
+  if (note) await ctx.db.patch("battlePlayers", note._id, { [HERO_FIELD[kind]]: hero });
+  else if (hero) await ctx.db.insert("battlePlayers", { gameId, [HERO_FIELD[kind]]: hero });
+}
+
+// Gives every team member a rally and a garrison joiner hero from the Heroes page, mixed within each team.
+export const assignHeroes = mutation({
+  args: { password: v.string() },
+  handler: async (ctx, { password }) => {
+    requireAdmin(password);
+    const plan = await ctx.db.query("heroPlan").first();
+    const rally = plan?.rallyJoin ?? [];
+    const garrison = plan?.garrisonJoin ?? [];
+    if (rally.length === 0 && garrison.length === 0)
+      throw new ConvexError("Pick joiner heroes on the Heroes page first.");
+    let count = 0;
+    for (const team of await listTeams(ctx)) {
+      for (const { gameId, hero } of spreadHeroes(team.members, rally)) await saveHero(ctx, gameId, "rally", hero);
+      for (const { gameId, hero } of spreadHeroes(team.members, garrison)) await saveHero(ctx, gameId, "garrison", hero);
+      count += team.members.length;
+    }
+    return count;
+  },
+});
+
+// Sets (or with null, clears) one player's rally or garrison hero.
+export const setHero = mutation({
+  args: { password: v.string(), gameId: v.string(), kind: heroKind, hero: v.nullable(v.string()) },
+  handler: async (ctx, { password, gameId, kind, hero }) => {
+    requireAdmin(password);
+    if (hero !== null && !HERO_BY_ID.has(hero)) throw new ConvexError("Unknown hero.");
+    await saveHero(ctx, gameId, kind, hero ?? undefined);
     return null;
   },
 });
