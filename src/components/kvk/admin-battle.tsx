@@ -5,7 +5,7 @@ import type { Id } from "@convex/_generated/dataModel";
 import { DEFAULT_SEATS, MAX_SEATS, MAX_TEAM_NAME, fillTeams, movePlayers, swapPlayers } from "@convex/lib/battle";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Castle, ClipboardCopy, Crown, Lock, Plus, RefreshCw, Search, Shield, Sparkles, Swords, TowerControl, Trash2, Wand2, X } from "lucide-react";
+import { CalendarOff, Castle, ChevronDown, ClipboardCopy, Crown, Lock, Plus, RefreshCw, Search, Shield, Sparkles, Swords, TowerControl, Trash2, Wand2, X } from "lucide-react";
 import { parseAsArrayOf, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -33,6 +33,7 @@ export type BattleActions = {
   deleteTeam: (teamId: TeamId) => Promise<unknown>;
   saveLayout: (draft: Draft) => Promise<unknown>;
   setLocked: (gameId: string, locked: boolean) => Promise<unknown>;
+  setLeave: (gameId: string, leave: boolean) => Promise<unknown>;
   refresh: () => Promise<Parameters<typeof refreshToast>[0]>;
 };
 
@@ -76,6 +77,7 @@ export function AdminBattle({ password, onLogout }: { password: string; onLogout
   const updateTeam = useMutation(api.kvk.battle.updateTeam);
   const deleteTeam = useMutation(api.kvk.battle.deleteTeam);
   const setLocked = useMutation(api.kvk.battle.setLocked);
+  const setLeave = useMutation(api.kvk.battle.setLeave);
   const saveLayout = useMutation(api.kvk.battle.saveLayout);
   const refresh = useAction(api.kvk.lookup.refreshRosters);
 
@@ -94,6 +96,7 @@ export function AdminBattle({ password, onLogout }: { password: string; onLogout
             teams: Object.entries(draft).map(([teamId, members]) => ({ teamId: teamId as TeamId, members })),
           }),
         setLocked: (gameId, locked) => setLocked({ password, gameId, locked }),
+        setLeave: (gameId, leave) => setLeave({ password, gameId, leave }),
         refresh: () => refresh({ password }),
       }}
     />
@@ -189,13 +192,17 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   const byId = new Map(players.map((p) => [p.gameId, p]));
   // Someone in a team who has since left our alliances.
   const playerOf = (gameId: string): Player =>
-    byId.get(gameId) ?? { gameId, name: `Left (${gameId})`, alliance: "", tcLevel: 0, mystic: 0, power: 0, kills: 0, locked: false };
+    byId.get(gameId) ?? { gameId, name: `Left (${gameId})`, alliance: "", tcLevel: 0, mystic: 0, power: 0, kills: 0, locked: false, leave: false };
   const rank = new Map(players.map((p, i) => [p.gameId, i + 1]));
   const teamOf = new Map(teams.flatMap((t) => t.members.map((m) => [m, t] as const)));
 
-  const free = players.filter((p) => !teamOf.has(p.gameId));
-  const inAlliances = free.filter((p) => alliances.length === 0 || (alliances as string[]).includes(p.alliance));
-  const pool = search.trim() ? searchPlayers(inAlliances, search) : inAlliances;
+  const inAlliances = players.filter(
+    (p) => !teamOf.has(p.gameId) && (alliances.length === 0 || (alliances as string[]).includes(p.alliance)),
+  );
+  const found = search.trim() ? searchPlayers(inAlliances, search) : inAlliances;
+  const pool = found.filter((p) => !p.leave);
+  const away = found.filter((p) => p.leave);
+  const [showAway, setShowAway] = useState(false);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -208,21 +215,22 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
     }
   };
 
-  const locked = new Set(players.filter((p) => p.locked).map((p) => p.gameId));
+  // Players who stay where they are: locked ones, and those on leave (out of every team).
+  const locked = new Set(players.filter((p) => p.locked || p.leave).map((p) => p.gameId));
 
   const moveTo = (gameIds: string[], teamId: TeamId | null) => {
     const result = movePlayers(teams, gameIds, teamId, locked);
     apply(result.teams);
     setSelected([]);
     const skipped = result.skipped.length;
-    if (skipped) toast.error(`${skipped} ${skipped === 1 ? "player" : "players"} not moved (team full or player locked).`);
+    if (skipped) toast.error(`${skipped} ${skipped === 1 ? "player" : "players"} not moved (team full, locked or on leave).`);
   };
 
   const swapWith = (a: string, b: string) => {
     setSwapping(null);
     setSelected([]);
     if (a === b) return;
-    if (locked.has(a) || locked.has(b)) return void toast.error("Unlock both players before swapping them.");
+    if (locked.has(a) || locked.has(b)) return void toast.error("Players who are locked or on leave can't be swapped.");
     apply(swapPlayers(teams, a, b));
   };
 
@@ -260,7 +268,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
       number={number}
       leader={leader}
       active={selected.includes(p.gameId) || swapping === p.gameId}
-      draggable={canEdit}
+      draggable={canEdit && !p.leave}
       onTap={() => tap(p.gameId)}
       onRemove={canEdit && swapOnDrop && !p.locked ? () => moveTo([p.gameId], null) : undefined}
       drop={swapOnDrop ? dropOn((from) => swapWith(from, p.gameId)) : undefined}
@@ -321,7 +329,9 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                 const { teams: filled, added } = fillTeams(
                   teams,
                   players.map((p) =>
-                    alliances.length === 0 || (alliances as string[]).includes(p.alliance) ? p : { ...p, locked: true },
+                    p.leave || (alliances.length > 0 && !(alliances as string[]).includes(p.alliance))
+                      ? { ...p, locked: true }
+                      : p,
                   ),
                 );
                 if (!added) return void toast.error("Nobody to place, or no empty seats.");
@@ -380,6 +390,30 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
             {pool.map((p) => tile(p, rank.get(p.gameId)!, false, false))}
             {pool.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nobody here.</p>}
           </div>
+          {away.length > 0 && (
+            <div className="flex flex-col gap-1 border-t pt-2">
+              <button
+                type="button"
+                aria-expanded={showAway}
+                onClick={() => setShowAway((s) => !s)}
+                className="flex h-9 items-center justify-between rounded-md px-1 text-sm font-semibold outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <span className="flex items-center gap-1.5">
+                  <CalendarOff className="size-4 text-muted-foreground" />
+                  On leave
+                </span>
+                <span className="flex items-center gap-1 font-mono text-xs text-muted-foreground">
+                  {away.length}
+                  <ChevronDown className={cn("size-4 transition-transform", showAway && "rotate-180")} />
+                </span>
+              </button>
+              {showAway && (
+                <div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
+                  {away.map((p) => tile(p, rank.get(p.gameId)!, false, false))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         <div className="flex min-w-0 flex-col gap-2">
@@ -511,6 +545,16 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
           }}
           onLeader={makeLeader}
           onLocked={(gameId, locked) => void run(() => actions.setLocked(gameId, locked))}
+          onLeave={(gameIds, leave) => {
+            setSelected([]);
+            void runAfterSave(() => Promise.all(gameIds.map((id) => actions.setLeave(id, leave))));
+            const n = gameIds.length;
+            toast.success(
+              leave
+                ? `${n === 1 ? playerOf(gameIds[0]).name : `${n} players`} marked on leave.`
+                : `${n === 1 ? playerOf(gameIds[0]).name : `${n} players`} back from leave.`,
+            );
+          }}
           onClose={() => setSelected([])}
         />
       )}
@@ -583,6 +627,7 @@ function PlayerTile({
           "flex min-h-13 min-w-0 flex-col justify-center gap-0.5 rounded-lg border px-2.5 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
           ALLIANCE_STYLES[p.alliance]?.tile ?? "bg-muted/40 hover:bg-muted",
           active && "ring-2 ring-white",
+          p.leave && "opacity-60",
         )}
       >
         <span className="flex w-full items-center gap-1.5 text-[11px]">
@@ -594,6 +639,9 @@ function PlayerTile({
             </span>
           )}
           {p.locked && <Lock className="size-3 shrink-0" aria-label="Locked" />}
+          {p.leave && (
+            <span className="rounded bg-destructive/15 px-1 text-[10px] leading-4 font-semibold text-red-300">Leave</span>
+          )}
           <span
             className="ml-auto flex items-center gap-1 font-mono text-[13px] font-bold text-violet-200"
             title="Mystic Trial score"
@@ -642,6 +690,7 @@ function SelectionBar({
   onSwap,
   onLeader,
   onLocked,
+  onLeave,
   onClose,
 }: {
   players: Player[];
@@ -653,11 +702,13 @@ function SelectionBar({
   onSwap: (gameId: string) => void;
   onLeader: (team: Team, gameId: string) => void;
   onLocked: (gameId: string, locked: boolean) => void;
+  onLeave: (gameIds: string[], leave: boolean) => void;
   onClose: () => void;
 }) {
   const one = players.length === 1 ? players[0] : null;
   const team = one ? teamOf(one.gameId) : undefined;
-  const movable = players.filter((p) => !p.locked);
+  const movable = players.filter((p) => !p.locked && !p.leave);
+  const allAway = players.every((p) => p.leave);
 
   return (
     <div className="sticky bottom-3 z-20 flex flex-col gap-2.5 rounded-xl border bg-popover p-3 shadow-lg">
@@ -696,7 +747,7 @@ function SelectionBar({
             Remove from team
           </Button>
         )}
-        {one && canEdit && !one.locked && (
+        {one && canEdit && !one.locked && !one.leave && (
           <Button variant="outline" size="sm" onClick={() => onSwap(one.gameId)}>
             Swap
           </Button>
@@ -706,7 +757,18 @@ function SelectionBar({
             Make leader
           </Button>
         )}
-        {one && canEdit && (
+        {canEdit && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => onLeave(players.filter((p) => p.leave === allAway).map((p) => p.gameId), !allAway)}
+          >
+            <CalendarOff data-icon="inline-start" />
+            {allAway ? "Back from leave" : "Mark on leave"}
+          </Button>
+        )}
+        {one && canEdit && !one.leave && (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => onLocked(one.gameId, !one.locked)}>
             {one.locked ? "Unlock" : team ? "Lock in team" : "Keep out of teams"}
           </Button>

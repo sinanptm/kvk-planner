@@ -35,6 +35,7 @@ async function listMembers(ctx: QueryCtx) {
             power: m.power ?? 0,
             kills: m.kills ?? 0,
             locked: note?.locked ?? false,
+            leave: note?.leave ?? false,
           },
         ] as const;
       }),
@@ -136,8 +137,13 @@ export const saveLayout = mutation({
       fresh.forEach((m) => placed.add(m));
       wanted.set(teamId, fresh);
     }
+    // Players on leave are never added to a team.
+    const onLeave = new Set((await ctx.db.query("battlePlayers").take(MAX_PLAYERS)).filter((n) => n.leave).map((n) => n.gameId));
     for (const team of await listTeams(ctx)) {
-      const next = wanted.get(team._id) ?? team.members.filter((m) => !placed.has(m));
+      const before = new Set(team.members);
+      const next = (wanted.get(team._id) ?? team.members.filter((m) => !placed.has(m))).filter(
+        (m) => before.has(m) || !onLeave.has(m),
+      );
       // Growing past the seats is refused; a team that is already too big may still shrink.
       if (next.length > team.seats && next.length > team.members.length)
         throw new ConvexError(`${team.name} has only ${team.seats} seats.`);
@@ -154,6 +160,22 @@ export const setLocked = mutation({
     const note = await noteFor(ctx, gameId);
     if (note) await ctx.db.patch("battlePlayers", note._id, { locked });
     else await ctx.db.insert("battlePlayers", { gameId, locked });
+    return null;
+  },
+});
+
+// Marks a player as not coming to the castle battle (and takes them out of their team), or back again.
+export const setLeave = mutation({
+  args: { password: v.string(), gameId: v.string(), leave: v.boolean() },
+  handler: async (ctx, { password, gameId, leave }) => {
+    requireAdmin(password);
+    const note = await noteFor(ctx, gameId);
+    if (note) await ctx.db.patch("battlePlayers", note._id, { leave });
+    else await ctx.db.insert("battlePlayers", { gameId, leave });
+    if (leave)
+      for (const team of await listTeams(ctx))
+        if (team.members.includes(gameId))
+          await ctx.db.patch("battleTeams", team._id, { members: team.members.filter((m) => m !== gameId) });
     return null;
   },
 });

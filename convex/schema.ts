@@ -104,6 +104,8 @@ export default defineSchema({
     gameId: v.string(),
     // Stays where they are (in their team, or out of teams): moves, swaps and auto-fill skip them.
     locked: v.optional(v.boolean()),
+    // Not coming to the castle battle: kept out of every team.
+    leave: v.optional(v.boolean()),
   }).index("by_gameId", ["gameId"]),
 
   // Single row.
