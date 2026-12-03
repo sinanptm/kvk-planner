@@ -315,7 +315,8 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
     );
 
   return (
-    <div className="flex flex-col gap-4">
+    // On wide screens the board is one screen tall (below the site header) and only the lists scroll.
+    <div className="relative flex flex-col gap-4 lg:h-[calc(100dvh-7.5rem)]">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
         <p className={cn("text-sm", swapping ? "font-semibold text-warning" : "text-muted-foreground")}>
           {swapping
@@ -403,9 +404,9 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
         })}
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-stretch">
         <section
-          className="flex flex-col gap-2.5 rounded-xl border bg-card p-3 lg:sticky lg:top-20"
+          className="flex flex-col gap-2.5 rounded-xl border bg-card p-3 lg:min-h-0"
           {...dropOn((gameId) => (playerOf(gameId).leave ? setLeave([gameId], false) : moveTo([gameId], null)))}
         >
           <div className="flex items-baseline justify-between">
@@ -422,13 +423,13 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
               className="h-10 pl-9"
             />
           </div>
-          <div className="flex max-h-72 flex-col gap-1 overflow-y-auto lg:max-h-[calc(100vh-14rem)]">
+          <div className="flex max-h-72 flex-col gap-1 overflow-y-auto overscroll-contain p-0.5 lg:max-h-none lg:min-h-0 lg:flex-1">
             {pool.map((p) => tile(p, rank.get(p.gameId)!, false, false))}
             {pool.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nobody here.</p>}
           </div>
         </section>
 
-        <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2 lg:min-h-0">
           {canEdit && <AddTeam taken={teams.map((t) => t.name)} onAdd={(name) => runAfterSave(() => actions.addTeam(name))} />}
           {teams.length === 0 && (
             <p className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">
@@ -437,15 +438,15 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
           )}
           {/* Teams sit side by side and scroll sideways when they don't fit. */}
           {/* Teams scroll sideways; On leave stays at the right end. */}
-          <div className="flex flex-col gap-2 md:flex-row md:items-start">
-          <div className="relative flex min-w-0 flex-1 items-start gap-2 overflow-x-auto pb-2">
+          <div className="flex flex-col gap-2 md:flex-row md:items-start lg:min-h-0 lg:flex-1 lg:items-stretch">
+          <div className="relative flex min-w-0 flex-1 items-start gap-2 overflow-x-auto pb-2 lg:items-stretch">
             {teams.map((t) => {
               const { icon: Icon, badge } = teamIcon(t.name);
               return (
                 <section
                   key={t._id}
                   className={cn(
-                    "flex w-72 shrink-0 flex-col gap-2 rounded-xl border bg-card p-2",
+                    "flex w-72 shrink-0 flex-col gap-2 rounded-xl border bg-card p-2 lg:min-h-0",
                     t.locked && "border-emerald-400/40 bg-emerald-950/20",
                   )}
                   {...dropOn((gameId) =>
@@ -558,7 +559,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                       )}
                     </div>
                   </div>
-                  <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex min-w-0 flex-col gap-1 overscroll-contain p-0.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                     {t.members.map((m, i) => tile(playerOf(m), i + 1, i === 0, !t.locked))}
                     {t.members.length === 0 && (
                       <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
@@ -573,7 +574,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
             {/* Players who won't come. Drop someone here to mark them on leave. */}
             <section
               aria-label="On leave"
-              className="flex w-full shrink-0 md:w-60 flex-col gap-2 rounded-xl border border-dashed border-red-400/30 bg-red-950/15 p-2"
+              className="flex w-full shrink-0 flex-col gap-2 md:w-60 lg:mb-2 lg:min-h-0 rounded-xl border border-dashed border-red-400/30 bg-red-950/15 p-2"
               {...dropOn((gameId) => setLeave([gameId], true))}
             >
               <div className="flex items-center gap-2.5 border-b border-red-400/20 p-1 pb-2.5">
@@ -588,7 +589,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                   </p>
                 </div>
               </div>
-              <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-1 overscroll-contain p-0.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                 {away.map((p) => tile(p, rank.get(p.gameId)!, false, false))}
                 {away.length === 0 && (
                   <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
@@ -777,7 +778,7 @@ function SelectionBar({
   const allAway = players.every((p) => p.leave);
 
   return (
-    <div className="sticky bottom-3 z-20 flex flex-col gap-2.5 rounded-xl border bg-popover p-3 shadow-lg">
+    <div className="sticky bottom-3 z-20 flex flex-col gap-2.5 rounded-xl border bg-popover p-3 shadow-lg lg:absolute lg:inset-x-3 lg:bottom-3">
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-sm">
           <span className="font-semibold">{one ? one.name : `${players.length} players`}</span>
