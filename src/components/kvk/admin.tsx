@@ -361,7 +361,7 @@ function PlayerPageCard({ password, data }: { password: string; data: Dashboard 
               </span>
               <Switch
                 checked={on}
-                disabled={!data.canEdit || busy !== null}
+                disabled={!(key === "battlePublished" ? data.access.battle : data.access.appointments) || busy !== null}
                 onCheckedChange={(next) => void set(key, next, done(next))}
                 aria-label={title}
               />

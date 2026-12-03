@@ -132,6 +132,19 @@ export default defineSchema({
     garrisonJoin: v.array(v.string()),
   }),
 
+  // Admin passwords. The main admin (owner) manages them on the Access page. Every password can look at
+  // everything; appointments and battle say what else it may change. Empty until the main admin first
+  // saves a change there: until then the ADMIN_PASSWORD and VIEWER_PASSWORD environment variables are used.
+  adminKeys: defineTable({
+    name: v.string(),
+    password: v.string(),
+    owner: v.boolean(),
+    appointments: v.boolean(),
+    battle: v.boolean(),
+  })
+    .index("by_password", ["password"])
+    .index("by_owner", ["owner"]),
+
   // Single row.
   settings: defineTable({
     eventName: v.string(),

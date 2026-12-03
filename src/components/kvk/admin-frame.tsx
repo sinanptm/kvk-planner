@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ShieldCheck,
   Swords,
   UserRoundCog,
   type LucideIcon,
@@ -31,7 +32,13 @@ import { cn } from "@/lib/utils";
 import type { Dashboard } from "./admin";
 import { PasswordExpired } from "./password-expired";
 
-type Admin = { password: string; data: Dashboard; logout: () => void };
+type Admin = {
+  password: string;
+  data: Dashboard;
+  logout: () => void;
+  // Keeps the main admin logged in after they change their own password.
+  setPassword: (password: string) => void;
+};
 const AdminContext = createContext<Admin | null>(null);
 
 // The logged-in admin and the dashboard data every admin page shares.
@@ -50,6 +57,8 @@ type NavItem = {
   description: string;
   // A small number on the right of the link.
   count?: (data: Dashboard) => string | number;
+  // Only the main admin sees it.
+  ownerOnly?: boolean;
 };
 
 const dayItem = (day: DayKey, icon: LucideIcon): NavItem => ({
@@ -98,7 +107,29 @@ const NAV: { group: string; items: NavItem[] }[] = [
       },
     ],
   },
+  {
+    group: "Settings",
+    items: [
+      {
+        href: "/admin/access",
+        label: "Access",
+        icon: ShieldCheck,
+        title: "Access",
+        description: "Admin passwords and what each one can change.",
+        ownerOnly: true,
+      },
+    ],
+  },
 ];
+
+// What a password may change, in a few words.
+export function accessLabel(access: Dashboard["access"]) {
+  if (access.owner) return "Main admin";
+  if (access.appointments && access.battle) return "Can edit all";
+  if (access.appointments) return "Appointments";
+  if (access.battle) return "Castle battle";
+  return "View only";
+}
 
 const ALL_ITEMS = NAV.flatMap((g) => g.items);
 
@@ -118,16 +149,26 @@ export function AdminFrame({ children }: { children: ReactNode }) {
       </div>
     );
   return (
-    <LoggedIn password={password} logout={() => setPassword(null)}>
+    <LoggedIn password={password} logout={() => setPassword(null)} setPassword={setPassword}>
       {children}
     </LoggedIn>
   );
 }
 
-function LoggedIn({ password, logout, children }: { password: string; logout: () => void; children: ReactNode }) {
+function LoggedIn({
+  password,
+  logout,
+  setPassword,
+  children,
+}: {
+  password: string;
+  logout: () => void;
+  setPassword: (password: string) => void;
+  children: ReactNode;
+}) {
   const data = useQuery(api.kvk.admin.dashboard, { password });
   return (
-    <FrameView password={password} data={data} logout={logout}>
+    <FrameView password={password} data={data} logout={logout} setPassword={setPassword}>
       {children}
     </FrameView>
   );
@@ -138,11 +179,13 @@ export function FrameView({
   password,
   data,
   logout,
+  setPassword = () => {},
   children,
 }: {
   password: string;
   data: Dashboard | null | undefined;
   logout: () => void;
+  setPassword?: (password: string) => void;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -200,13 +243,13 @@ export function FrameView({
             <h1 className="truncate text-base font-semibold">{page?.title ?? "Admin"}</h1>
             {page && <p className="hidden truncate text-sm text-muted-foreground md:block">{page.description}</p>}
           </div>
-          {data && !data.canEdit && (
+          {data && !data.access.owner && (
             <span
               className="flex shrink-0 items-center gap-1.5 rounded-full border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-xs font-medium text-sky-300"
-              title="You can look at everything, but changes are blocked."
+              title="You can look at everything. The main admin decides what you can change."
             >
               <Eye className="size-3.5" />
-              View only
+              {accessLabel(data.access)}
             </span>
           )}
         </header>
@@ -216,7 +259,7 @@ export function FrameView({
           ) : data === null ? (
             <PasswordExpired onLogout={logout} />
           ) : (
-            <AdminContext.Provider value={{ password, data, logout }}>{children}</AdminContext.Provider>
+            <AdminContext.Provider value={{ password, data, logout, setPassword }}>{children}</AdminContext.Provider>
           )}
         </main>
       </div>
@@ -242,10 +285,13 @@ function Sidebar({ pathname, data, logout }: { pathname: string; data: Dashboard
         <Brand />
       </div>
       <nav aria-label="Admin pages" className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-4">
-        {NAV.map(({ group, items }) => (
+        {NAV.map(({ group, items }) => {
+          const shown = items.filter((item) => !item.ownerOnly || data?.access.owner);
+          if (shown.length === 0) return null;
+          return (
           <div key={group} className="flex flex-col gap-0.5">
             <p className="px-2 pb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{group}</p>
-            {items.map((item) => {
+            {shown.map((item) => {
               const on = item.href === pathname;
               const Icon = item.icon;
               return (
@@ -269,7 +315,8 @@ function Sidebar({ pathname, data, logout }: { pathname: string; data: Dashboard
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </nav>
       <div className="flex shrink-0 flex-col gap-0.5 border-t border-sidebar-border p-3">
         {data && (
@@ -279,7 +326,7 @@ function Sidebar({ pathname, data, logout }: { pathname: string; data: Dashboard
               aria-hidden
             />
             Sign-ups {data.settings.signupsOpen ? "open" : "closed"}
-            <span className="ml-auto">{data.canEdit ? "Admin" : "View only"}</span>
+            <span className="ml-auto">{accessLabel(data.access)}</span>
           </p>
         )}
         <Link

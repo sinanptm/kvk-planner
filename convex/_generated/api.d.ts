@@ -9,12 +9,14 @@
  */
 
 import type * as crons from "../crons.js";
+import type * as kvk_access from "../kvk/access.js";
 import type * as kvk_admin from "../kvk/admin.js";
 import type * as kvk_battle from "../kvk/battle.js";
 import type * as kvk_heroes from "../kvk/heroes.js";
 import type * as kvk_lookup from "../kvk/lookup.js";
 import type * as kvk_players from "../kvk/players.js";
 import type * as kvk_schedule from "../kvk/schedule.js";
+import type * as lib_access from "../lib/access.js";
 import type * as lib_battle from "../lib/battle.js";
 import type * as lib_data from "../lib/data.js";
 import type * as lib_heroes from "../lib/heroes.js";
@@ -29,12 +31,14 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   crons: typeof crons;
+  "kvk/access": typeof kvk_access;
   "kvk/admin": typeof kvk_admin;
   "kvk/battle": typeof kvk_battle;
   "kvk/heroes": typeof kvk_heroes;
   "kvk/lookup": typeof kvk_lookup;
   "kvk/players": typeof kvk_players;
   "kvk/schedule": typeof kvk_schedule;
+  "lib/access": typeof lib_access;
   "lib/battle": typeof lib_battle;
   "lib/data": typeof lib_data;
   "lib/heroes": typeof lib_heroes;

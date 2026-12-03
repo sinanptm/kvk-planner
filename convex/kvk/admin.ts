@@ -6,29 +6,25 @@ import { dayValidator } from "../schema";
 import {
   cleanEntry,
   entryFields,
-  canView,
-  isAdmin,
   isDateString,
   listAllTurns,
   listPlayers,
   listTurns,
   readSettings,
-  requireAdmin,
   settingsRow,
   withTc,
   turnAt,
 } from "../lib/data";
 import { cleanLookupId } from "./lookup";
+import { getAccess, requireAccess } from "../lib/access";
 import { DAY_KEYS, assignDay, isValidSlot } from "../lib/kvk";
 
-// Admin functions take the password on every call; it is checked against the
-// ADMIN_PASSWORD environment variable set in the Convex dashboard.
+// Admin functions take the password on every call; lib/access.ts says what it may do.
 
 export const verify = query({
   args: { password: v.string() },
-  handler: async (_ctx, { password }) => {
-    if (!process.env.ADMIN_PASSWORD) throw new ConvexError("ADMIN_PASSWORD is not set in the Convex dashboard.");
-    return canView(password);
+  handler: async (ctx, { password }) => {
+    return (await getAccess(ctx, password)) !== null;
   },
 });
 
@@ -36,10 +32,11 @@ export const verify = query({
 export const dashboard = query({
   args: { password: v.string() },
   handler: async (ctx, { password }) => {
-    if (!canView(password)) return null;
+    const access = await getAccess(ctx, password);
+    if (!access) return null;
     const [settings, players, turns] = await Promise.all([readSettings(ctx), listPlayers(ctx), listAllTurns(ctx)]);
     return {
-      canEdit: isAdmin(password),
+      access,
       settings,
       players: players.map(({ _id, ...p }) => withTc(p)),
       turns: turns.map(({ day, slot, gameId, locked }) => ({ day, slot, gameId, locked })),
@@ -58,7 +55,10 @@ export const updateSettings = mutation({
     battlePublished: v.optional(v.boolean()),
   },
   handler: async (ctx, { password, eventName, schedulePublished, signupsOpen, startDate, showPrep, battlePublished }) => {
-    requireAdmin(password);
+    // The castle battle switch is a battle change; the rest are appointment changes.
+    if (battlePublished !== undefined) await requireAccess(ctx, password, "battle");
+    if ([eventName, schedulePublished, signupsOpen, startDate, showPrep].some((x) => x !== undefined))
+      await requireAccess(ctx, password, "appointments");
     const row = await settingsRow(ctx);
     const name = eventName?.trim();
     if (name !== undefined && (!name || name.length > 60)) throw new ConvexError("Event name must be 1–60 characters.");
@@ -88,7 +88,7 @@ async function cancelClose(ctx: MutationCtx, row: Doc<"settings">) {
 export const setCloseTime = mutation({
   args: { password: v.string(), closesAt: v.union(v.number(), v.null()) },
   handler: async (ctx, { password, closesAt }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "appointments");
     const row = await settingsRow(ctx);
     const cleared = await cancelClose(ctx, row);
     if (closesAt === null) return void (await ctx.db.patch("settings", row._id, cleared));
@@ -113,7 +113,7 @@ export const closeSignups = internalMutation({
 export const autoAssign = mutation({
   args: { password: v.string(), day: dayValidator },
   handler: async (ctx, { password, day }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "appointments");
     const [players, current] = await Promise.all([listPlayers(ctx), listTurns(ctx, day)]);
     const { turns, waitlist } = assignDay(players, day, current.filter((t) => t.locked));
 
@@ -129,7 +129,7 @@ export const autoAssign = mutation({
 export const setTurn = mutation({
   args: { password: v.string(), day: dayValidator, slot: v.number(), gameId: v.union(v.string(), v.null()) },
   handler: async (ctx, { password, day, slot, gameId }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "appointments");
     if (!isValidSlot(slot)) throw new ConvexError("Invalid turn.");
 
     const existing = await turnAt(ctx, day, slot);
@@ -155,7 +155,7 @@ export const setTurn = mutation({
 export const setLocked = mutation({
   args: { password: v.string(), day: dayValidator, slot: v.number(), locked: v.boolean() },
   handler: async (ctx, { password, day, slot, locked }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "appointments");
     const turn = await turnAt(ctx, day, slot);
     if (turn) await ctx.db.patch("assignments", turn._id, { locked });
   },
@@ -164,7 +164,7 @@ export const setLocked = mutation({
 export const clearDay = mutation({
   args: { password: v.string(), day: dayValidator },
   handler: async (ctx, { password, day }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "appointments");
     for (const t of await listTurns(ctx, day)) await ctx.db.delete("assignments", t._id);
   },
 });
@@ -174,7 +174,7 @@ export const clearDay = mutation({
 export const setExcluded = mutation({
   args: { password: v.string(), gameId: v.string(), day: dayValidator, excluded: v.boolean() },
   handler: async (ctx, { password, gameId, day, excluded }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "appointments");
     const player = await ctx.db
       .query("players")
       .withIndex("by_gameId", (q) => q.eq("gameId", gameId))
@@ -199,7 +199,7 @@ export const setExcluded = mutation({
 export const setInformed = mutation({
   args: { password: v.string(), gameId: v.string(), informed: v.boolean() },
   handler: async (ctx, { password, gameId, informed }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "appointments");
     const player = await ctx.db
       .query("players")
       .withIndex("by_gameId", (q) => q.eq("gameId", gameId))
@@ -216,7 +216,7 @@ export const setInformed = mutation({
 export const addPlayer = mutation({
   args: { password: v.string(), gameId: v.string(), ...entryFields },
   handler: async (ctx, { password, gameId: rawId, ...args }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "appointments");
     const gameId = cleanLookupId(rawId);
     const existing = await ctx.db
       .query("players")
@@ -231,7 +231,7 @@ export const addPlayer = mutation({
 export const updatePlayer = mutation({
   args: { password: v.string(), gameId: v.string(), ...entryFields },
   handler: async (ctx, { password, gameId, ...args }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "appointments");
     const player = await ctx.db
       .query("players")
       .withIndex("by_gameId", (q) => q.eq("gameId", gameId))
@@ -245,7 +245,7 @@ export const updatePlayer = mutation({
 export const deletePlayer = mutation({
   args: { password: v.string(), gameId: v.string() },
   handler: async (ctx, { password, gameId }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "appointments");
     const player = await ctx.db
       .query("players")
       .withIndex("by_gameId", (q) => q.eq("gameId", gameId))

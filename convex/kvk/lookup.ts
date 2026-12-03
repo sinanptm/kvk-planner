@@ -2,7 +2,8 @@ import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { action, internalAction, internalMutation, internalQuery, query, type ActionCtx, type QueryCtx } from "../_generated/server";
-import { canView, listPlayers, requireAdmin } from "../lib/data";
+import { listPlayers } from "../lib/data";
+import { getAccess } from "../lib/access";
 import { ALLIANCES, KINGDOM_ID } from "../lib/kvk";
 import { searchPlayers } from "../lib/search";
 import { rosterMemberValidator } from "../schema";
@@ -248,7 +249,10 @@ export const refreshRosters = action({
   args: { password: v.string() },
   returns: refreshResult,
   handler: async (ctx, { password }): Promise<RefreshResult> => {
-    requireAdmin(password);
+    // Fresh game data is used by both the appointment and the castle battle pages.
+    const access = await ctx.runQuery(internal.kvk.access.check, { password });
+    if (!access) throw new ConvexError("Wrong admin password.");
+    if (!access.appointments && !access.battle) throw new ConvexError("Your password can only look. Ask the main admin.");
     return await refreshAll(ctx);
   },
 });
@@ -383,7 +387,7 @@ export const finishMystic = internalMutation({
 export const notSignedUp = query({
   args: { password: v.string() },
   handler: async (ctx, { password }) => {
-    if (!canView(password)) return null;
+    if (!(await getAccess(ctx, password))) return null;
     const [players, rosters] = await Promise.all([listPlayers(ctx), ctx.db.query("rosters").take(ALLIANCES.length)]);
     const signedUp = new Set(players.map((p) => p.gameId));
     return ALLIANCES.map((tag) => {

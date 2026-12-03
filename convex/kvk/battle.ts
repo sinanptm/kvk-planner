@@ -4,7 +4,8 @@ import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/
 import { ratioValidator } from "../schema";
 import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byLevel, isRatio, spreadHeroes } from "../lib/battle";
 import { HERO_BY_ID } from "../lib/heroes";
-import { MAX_PLAYERS, canView, isAdmin, requireAdmin } from "../lib/data";
+import { MAX_PLAYERS } from "../lib/data";
+import { getAccess, requireAccess } from "../lib/access";
 import { ALLIANCES } from "../lib/kvk";
 
 // Castle battle teams. Players come from the alliance member lists (see lookup.ts).
@@ -52,7 +53,8 @@ async function listMembers(ctx: QueryCtx) {
 export const board = query({
   args: { password: v.string() },
   handler: async (ctx, { password }) => {
-    if (!canView(password)) return null;
+    const access = await getAccess(ctx, password);
+    if (!access) return null;
     const [teams, members, round, heroPlan] = await Promise.all([
       listTeams(ctx),
       listMembers(ctx),
@@ -62,7 +64,7 @@ export const board = query({
     return {
       // Set while Mystic Trial scores are loading: how many alliances are done.
       loading: round && round.left.length > 0 ? { done: round.total - round.left.length, total: round.total } : null,
-      canEdit: isAdmin(password),
+      canEdit: access.battle,
       teams: teams.map(({ _id, name, seats, members, locked, rallyRatio, garrisonRatio, alliance }) => ({
         _id,
         name,
@@ -101,7 +103,7 @@ const noteFor = (ctx: QueryCtx, gameId: string) =>
 export const addTeam = mutation({
   args: { password: v.string(), name: v.string() },
   handler: async (ctx, { password, name }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "battle");
     if ((await listTeams(ctx)).length >= MAX_TEAMS) throw new ConvexError(`There can be at most ${MAX_TEAMS} teams.`);
     await ctx.db.insert("battleTeams", { name: cleanName(name), members: [] });
     return null;
@@ -122,7 +124,7 @@ export const updateTeam = mutation({
     alliance: v.optional(v.nullable(v.string())),
   },
   handler: async (ctx, { password, teamId, name, seats, locked, rallyRatio, garrisonRatio, alliance }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "battle");
     const team = await teamOrThrow(ctx, teamId);
     if (seats !== undefined && team.locked) throw new ConvexError(`${team.name} is locked. Unlock it first.`);
     if (seats != null) {
@@ -149,7 +151,7 @@ export const updateTeam = mutation({
 export const deleteTeam = mutation({
   args: { password: v.string(), teamId: v.id("battleTeams") },
   handler: async (ctx, { password, teamId }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "battle");
     const team = await teamOrThrow(ctx, teamId);
     if (team.locked) throw new ConvexError(`${team.name} is locked. Unlock it first.`);
     await ctx.db.delete("battleTeams", teamId);
@@ -165,7 +167,7 @@ export const saveLayout = mutation({
     teams: v.array(v.object({ teamId: v.id("battleTeams"), members: v.array(v.string()) })),
   },
   handler: async (ctx, { password, teams: changes }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "battle");
     const placed = new Set<string>();
     const wanted = new Map<Id<"battleTeams">, string[]>();
     for (const { teamId, members } of changes) {
@@ -194,7 +196,7 @@ export const saveLayout = mutation({
 export const setLocked = mutation({
   args: { password: v.string(), gameId: v.string(), locked: v.boolean() },
   handler: async (ctx, { password, gameId, locked }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "battle");
     const note = await noteFor(ctx, gameId);
     if (note) await ctx.db.patch("battlePlayers", note._id, { locked });
     else await ctx.db.insert("battlePlayers", { gameId, locked });
@@ -206,7 +208,7 @@ export const setLocked = mutation({
 export const setLeave = mutation({
   args: { password: v.string(), gameId: v.string(), leave: v.boolean() },
   handler: async (ctx, { password, gameId, leave }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "battle");
     const teams = await listTeams(ctx);
     const fixed = teams.find((t) => t.locked && t.members.includes(gameId));
     if (leave && fixed) throw new ConvexError(`${fixed.name} is locked. Unlock it first.`);
@@ -234,7 +236,7 @@ async function saveHero(ctx: MutationCtx, gameId: string, kind: "rally" | "garri
 export const assignHeroes = mutation({
   args: { password: v.string() },
   handler: async (ctx, { password }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "battle");
     const plan = await ctx.db.query("heroPlan").first();
     const rally = plan?.rallyJoin ?? [];
     const garrison = plan?.garrisonJoin ?? [];
@@ -254,7 +256,7 @@ export const assignHeroes = mutation({
 export const setHero = mutation({
   args: { password: v.string(), gameId: v.string(), kind: heroKind, hero: v.nullable(v.string()) },
   handler: async (ctx, { password, gameId, kind, hero }) => {
-    requireAdmin(password);
+    await requireAccess(ctx, password, "battle");
     if (hero !== null && !HERO_BY_ID.has(hero)) throw new ConvexError("Unknown hero.");
     await saveHero(ctx, gameId, kind, hero ?? undefined);
     return null;
