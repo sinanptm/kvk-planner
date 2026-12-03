@@ -296,6 +296,8 @@ export const mine = query({
       leader: leads ? null : (nameOf(team.members[0])?.name ?? null),
       rallyHero: note?.rallyHero ?? null,
       garrisonHero: note?.garrisonHero ?? null,
+      // The alliance's joiner heroes, best first: backups for players without their own hero at 5 stars.
+      joinHeroes: { rally: plan?.rallyJoin ?? [], garrison: plan?.garrisonJoin ?? [] },
       // The team's leader uses the leader heroes, the same for every team.
       leadHeroes: leads ? { rally: plan?.rallyLead ?? [], garrison: plan?.garrisonLead ?? [] } : null,
     };

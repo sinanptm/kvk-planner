@@ -204,8 +204,14 @@ export function MyBattle({ battle }: { battle: Battle }) {
   // In another alliance than the team's host: has to move before the battle.
   const moving = !!battle.alliance && !!battle.player && battle.player.alliance !== battle.alliance;
   const heroes = [
-    { id: battle.rallyHero, label: t("battle.rallyHero"), icon: Swords, tone: "text-rose-300" },
-    { id: battle.garrisonHero, label: t("battle.garrisonHero"), icon: ShieldPlus, tone: "text-emerald-300" },
+    { id: battle.rallyHero, list: battle.joinHeroes.rally, label: t("battle.rallyHero"), icon: Swords, tone: "text-rose-300" },
+    {
+      id: battle.garrisonHero,
+      list: battle.joinHeroes.garrison,
+      label: t("battle.garrisonHero"),
+      icon: ShieldPlus,
+      tone: "text-emerald-300",
+    },
   ];
   return (
     <Card className="ring-primary/40">
@@ -245,19 +251,36 @@ export function MyBattle({ battle }: { battle: Battle }) {
         )}
         {(battle.rallyHero || battle.garrisonHero) && (
           <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
-            {heroes.map(({ id, label, icon: Icon, tone }) => {
+            {heroes.map(({ id, list, label, icon: Icon, tone }) => {
               const hero = id ? HERO_BY_ID.get(id) : undefined;
               if (!hero) return null;
+              // The other heroes on the alliance's list, in order: use one if yours isn't at 5 stars.
+              const backups = list.filter((x) => x !== hero.id).flatMap((x) => HERO_BY_ID.get(x) ?? []);
               return (
-                <div key={label} className="flex items-center gap-3">
-                  <HeroPortrait hero={hero} className="size-12 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Icon className={cn("size-3.5", tone)} />
-                      {label}
-                    </p>
-                    <p className="font-semibold">{hero.name}</p>
+                <div key={label} className="flex flex-col gap-2">
+                  <div className="flex items-center gap-3">
+                    <HeroPortrait hero={hero} className="size-12 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Icon className={cn("size-3.5", tone)} />
+                        {label}
+                      </p>
+                      <p className="font-semibold">{hero.name}</p>
+                    </div>
                   </div>
+                  {backups.length > 0 && (
+                    <div className="flex flex-col gap-1.5 rounded-md border border-white/10 bg-background/40 p-2">
+                      <p className="text-xs text-muted-foreground">{t("battle.backupHint", { hero: hero.name })}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {backups.map((b) => (
+                          <div key={b.id} className="flex w-11 flex-col items-center gap-0.5">
+                            <HeroPortrait hero={b} className="size-9" />
+                            <span className="w-full truncate text-center text-[10px]">{b.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
