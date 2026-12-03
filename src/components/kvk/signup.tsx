@@ -172,47 +172,124 @@ const RATIO_STYLE = [
   { key: "archer", bar: "bg-emerald-500", text: "text-emerald-300" },
 ] as const;
 
-function RatioView({ label, icon: Icon, tone, ratio }: { label: string; icon: typeof Swords; tone: string; ratio: Battle["rallyRatio"] }) {
+type Ratio = NonNullable<Battle["rallyRatio"]>;
+
+function RatioView({ ratio }: { ratio: Ratio }) {
   const { t } = useLanguage();
-  if (!ratio) return null;
   return (
-    <div className="flex flex-col gap-1.5">
-      <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-        <Icon className={cn("size-3.5", tone)} />
-        {label}
-      </p>
-      <div className="grid grid-cols-3 gap-2 text-center">
-        {RATIO_STYLE.map(({ key, text }) => (
-          <div key={key}>
-            <p className={cn("font-mono text-xl font-bold", text)}>{ratio[key]}%</p>
-            <p className="text-[11px] text-muted-foreground">{t(`battle.${key}`)}</p>
-          </div>
-        ))}
-      </div>
-      <div className="flex h-1.5 overflow-hidden rounded-full bg-white/10">
+    <div className="flex flex-col gap-2">
+      <div className="flex h-2 overflow-hidden rounded-full bg-white/10">
         {RATIO_STYLE.map(({ key, bar }) => (
           <span key={key} className={bar} style={{ width: `${ratio[key]}%` }} />
+        ))}
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {RATIO_STYLE.map(({ key, text }) => (
+          <div key={key} className="rounded-md bg-background/50 px-2 py-1.5 text-center">
+            <p className={cn("font-mono text-lg leading-tight font-bold", text)}>{ratio[key]}%</p>
+            <p className="text-[11px] text-muted-foreground">{t(`battle.${key}`)}</p>
+          </div>
         ))}
       </div>
     </div>
   );
 }
 
-// The player's castle battle plan: team, where it fights, troop ratio and joiner heroes.
+function SectionLabel({ children }: { children: ReactNode }) {
+  return <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{children}</p>;
+}
+
+// A row of hero pictures with names under them.
+function HeroRow({ ids, size }: { ids: string[]; size: "md" | "sm" }) {
+  const heroes = ids.flatMap((id) => HERO_BY_ID.get(id) ?? []);
+  return (
+    <div className="flex flex-wrap gap-2">
+      {heroes.map((hero) => (
+        <div key={hero.id} className={cn("flex flex-col items-center gap-1", size === "md" ? "w-16" : "w-12")}>
+          <HeroPortrait hero={hero} className={size === "md" ? "size-16" : "size-11"} />
+          <span className="w-full truncate text-center text-[11px] font-medium">{hero.name}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// One way the team fights: rally (attack) or garrison (defense), with its troops and heroes.
+function FightPanel({
+  title,
+  icon: Icon,
+  tone,
+  ratio,
+  hero: heroId,
+  list,
+  lead,
+}: {
+  title: string;
+  icon: typeof Swords;
+  tone: string;
+  ratio: Battle["rallyRatio"];
+  hero: string | null;
+  list: string[];
+  lead: string[] | null;
+}) {
+  const { t } = useLanguage();
+  const hero = heroId ? HERO_BY_ID.get(heroId) : undefined;
+  // The other heroes on the alliance's list, in order: use one if yours isn't at 5 stars.
+  const backups = hero ? list.filter((x) => x !== hero.id) : [];
+  if (!ratio && !hero && !lead?.length) return null;
+  return (
+    <section className="flex flex-col gap-4 rounded-xl border bg-muted/40 p-4">
+      <h3 className="flex items-center gap-2 font-semibold">
+        <span className={cn("flex size-8 items-center justify-center rounded-lg bg-linear-to-br text-white", tone)}>
+          <Icon className="size-4" />
+        </span>
+        {title}
+      </h3>
+
+      {ratio && (
+        <div className="flex flex-col gap-2">
+          <SectionLabel>{t("battle.troops")}</SectionLabel>
+          <RatioView ratio={ratio} />
+        </div>
+      )}
+
+      {lead && lead.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-lg border border-warning/30 bg-warning/5 p-3">
+          <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-warning uppercase">
+            <Crown className="size-3.5" />
+            {t("battle.leadHeroes")}
+          </p>
+          <HeroRow ids={lead} size="md" />
+        </div>
+      )}
+
+      {hero && (
+        <div className="flex flex-col gap-2">
+          <SectionLabel>{t("battle.joinHero")}</SectionLabel>
+          <div className="flex items-center gap-3">
+            <HeroPortrait hero={hero} className="size-16 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-lg font-bold">{hero.name}</p>
+              <p className="text-xs text-muted-foreground">{t("battle.heroHint")}</p>
+            </div>
+          </div>
+          {backups.length > 0 && (
+            <div className="mt-1 flex flex-col gap-2 border-t pt-3">
+              <p className="text-xs text-muted-foreground">{t("battle.backupHint", { hero: hero.name })}</p>
+              <HeroRow ids={backups} size="sm" />
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// The player's castle battle plan: team, where it fights, and for rallies and garrisons the troop ratio and heroes.
 export function MyBattle({ battle }: { battle: Battle }) {
   const { t } = useLanguage();
   // In another alliance than the team's host: has to move before the battle.
   const moving = !!battle.alliance && !!battle.player && battle.player.alliance !== battle.alliance;
-  const heroes = [
-    { id: battle.rallyHero, list: battle.joinHeroes.rally, label: t("battle.rallyHero"), icon: Swords, tone: "text-rose-300" },
-    {
-      id: battle.garrisonHero,
-      list: battle.joinHeroes.garrison,
-      label: t("battle.garrisonHero"),
-      icon: ShieldPlus,
-      tone: "text-emerald-300",
-    },
-  ];
   return (
     <Card className="ring-primary/40">
       <CardHeader>
@@ -222,112 +299,55 @@ export function MyBattle({ battle }: { battle: Battle }) {
         </CardTitle>
         <CardDescription>{t("battle.desc")}</CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-3 md:grid-cols-3">
-        {moving && (
-          <p className="flex items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm font-semibold text-warning md:col-span-3">
-            <TriangleAlert className="size-4 shrink-0" />
-            {t("battle.moveTo", { alliance: battle.alliance! })}
-          </p>
-        )}
-        <div className="flex flex-col gap-1 rounded-lg bg-muted p-3">
-          <p className="text-xs font-medium text-muted-foreground">{t("battle.team")}</p>
-          <p className="text-xl font-bold text-primary">{battle.team}</p>
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
+          <div className="min-w-0">
+            <SectionLabel>{t("battle.team")}</SectionLabel>
+            <p className="text-2xl font-bold text-primary">{battle.team}</p>
+          </div>
           {battle.alliance && (
-            <p className="flex items-center gap-1.5 text-sm">
-              <span className="text-muted-foreground">{t("battle.host")}:</span>
-              <AllianceTag alliance={battle.alliance} className="h-5 px-1.5 text-xs" />
-            </p>
+            <div>
+              <SectionLabel>{t("battle.host")}</SectionLabel>
+              <AllianceTag alliance={battle.alliance} className="mt-1 h-6 px-2 text-sm" />
+            </div>
           )}
-          <p className="flex items-center gap-1 text-sm font-medium text-warning">
-            <Crown className="size-3.5" />
+          <p className="flex items-center gap-1.5 text-sm font-medium text-warning sm:ml-auto">
+            <Crown className="size-4" />
             {battle.leader === null ? t("battle.youLead") : t("battle.leader", { name: battle.leader })}
           </p>
-        </div>
-        {(battle.rallyRatio || battle.garrisonRatio) && (
-          <div className="flex flex-col gap-3 rounded-lg bg-muted p-3">
-            <RatioView label={t("battle.rallyRatio")} icon={Swords} tone="text-rose-300" ratio={battle.rallyRatio} />
-            <RatioView label={t("battle.garrisonRatio")} icon={ShieldPlus} tone="text-emerald-300" ratio={battle.garrisonRatio} />
-          </div>
-        )}
-        {(battle.rallyHero || battle.garrisonHero) && (
-          <div className="flex flex-col gap-2 rounded-lg bg-muted p-3">
-            {heroes.map(({ id, list, label, icon: Icon, tone }) => {
-              const hero = id ? HERO_BY_ID.get(id) : undefined;
-              if (!hero) return null;
-              // The other heroes on the alliance's list, in order: use one if yours isn't at 5 stars.
-              const backups = list.filter((x) => x !== hero.id).flatMap((x) => HERO_BY_ID.get(x) ?? []);
-              return (
-                <div key={label} className="flex flex-col gap-2">
-                  <div className="flex items-center gap-3">
-                    <HeroPortrait hero={hero} className="size-12 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Icon className={cn("size-3.5", tone)} />
-                        {label}
-                      </p>
-                      <p className="font-semibold">{hero.name}</p>
-                    </div>
-                  </div>
-                  {backups.length > 0 && (
-                    <div className="flex flex-col gap-1.5 rounded-md border border-white/10 bg-background/40 p-2">
-                      <p className="text-xs text-muted-foreground">{t("battle.backupHint", { hero: hero.name })}</p>
-                      <div className="flex flex-wrap gap-2">
-                        {backups.map((b) => (
-                          <div key={b.id} className="flex w-11 flex-col items-center gap-0.5">
-                            <HeroPortrait hero={b} className="size-9" />
-                            <span className="w-full truncate text-center text-[10px]">{b.name}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-            <p className="text-xs text-muted-foreground">{t("battle.heroHint")}</p>
-          </div>
-        )}
-        {battle.leadHeroes && (battle.leadHeroes.rally.length > 0 || battle.leadHeroes.garrison.length > 0) && (
-          <div className="flex flex-col gap-3 rounded-lg border border-warning/30 bg-warning/5 p-3 md:col-span-3">
-            <p className="flex items-center gap-1.5 text-sm font-semibold text-warning">
-              <Crown className="size-4" />
-              {t("battle.leadHeroes")}
+          {moving && (
+            <p className="flex w-full items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-semibold text-warning">
+              <TriangleAlert className="size-4 shrink-0" />
+              {t("battle.moveTo", { alliance: battle.alliance! })}
             </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {(
-                [
-                  { ids: battle.leadHeroes.rally, label: t("battle.leadRally"), icon: Swords, tone: "text-rose-300" },
-                  { ids: battle.leadHeroes.garrison, label: t("battle.leadGarrison"), icon: ShieldPlus, tone: "text-emerald-300" },
-                ] as const
-              ).map(({ ids, label, icon: Icon, tone }) => {
-                const picked = ids.flatMap((id) => HERO_BY_ID.get(id) ?? []);
-                if (picked.length === 0) return null;
-                return (
-                  <div key={label} className="flex flex-col gap-1.5">
-                    <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Icon className={cn("size-3.5", tone)} />
-                      {label}
-                    </p>
-                    <div className="flex gap-2">
-                      {picked.map((hero) => (
-                        <div key={hero.id} className="flex w-16 flex-col items-center gap-0.5">
-                          <HeroPortrait hero={hero} className="size-14" />
-                          <span className="w-full truncate text-center text-xs font-medium">{hero.name}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+          )}
+        </div>
+
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <FightPanel
+            title={t("battle.rally")}
+            icon={Swords}
+            tone="from-rose-400 to-red-600"
+            ratio={battle.rallyRatio}
+            hero={battle.rallyHero}
+            list={battle.joinHeroes.rally}
+            lead={battle.leadHeroes?.rally ?? null}
+          />
+          <FightPanel
+            title={t("battle.garrison")}
+            icon={ShieldPlus}
+            tone="from-emerald-400 to-teal-600"
+            ratio={battle.garrisonRatio}
+            hero={battle.garrisonHero}
+            list={battle.joinHeroes.garrison}
+            lead={battle.leadHeroes?.garrison ?? null}
+          />
+        </div>
       </CardContent>
     </Card>
   );
 }
 
-// Sign-ups closed: no new entries, but players who already signed up can still open theirs.
 // Sign-ups closed: look up an entry. With prep hidden (castleOnly) it only looks for a castle battle team.
 function ClosedArea({ onFound, castleOnly }: { onFound: (gameId: string) => void; castleOnly: boolean }) {
   const convex = useConvex();
