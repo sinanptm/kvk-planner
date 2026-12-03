@@ -337,7 +337,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
     },
   });
 
-  const tile = (p: Player, number: number, leader: boolean, swapOnDrop: boolean, team?: Team) => (
+  const tile = (p: Player, number: number | null, leader: boolean, swapOnDrop: boolean, team?: Team) => (
     <PlayerTile
       key={p.gameId}
       player={p}
@@ -366,7 +366,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
             p.garrisonHero && `garrison ${heroName(p.garrisonHero)}`,
           ].filter(Boolean);
           if (t.alliance && p.alliance && p.alliance !== t.alliance) heroes.unshift(`move to ${t.alliance}`);
-          return `${i + 1}. ${p.name}${i === 0 ? " (leader)" : ""}${heroes.length ? ` — ${heroes.join(", ")}` : ""}`;
+          return `- ${p.name}${i === 0 ? " (leader)" : ""}${heroes.length ? ` — ${heroes.join(", ")}` : ""}`;
         }),
       ].join("\n"),
       `${t.name} copied`,
@@ -692,7 +692,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                     />
                   </div>
                   <div className="flex min-w-0 flex-col gap-1 overscroll-contain p-0.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-                    {t.members.map((m, i) => tile(playerOf(m), i + 1, i === 0, !t.locked, t))}
+                    {t.members.map((m, i) => tile(playerOf(m), null, i === 0, !t.locked, t))}
                     {t.members.length === 0 && (
                       <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
                         No players yet. The first one leads.
@@ -833,7 +833,8 @@ function PlayerTile({
   player: Player;
   // In a team: show the player's rally and garrison heroes.
   showHeroes: boolean;
-  number: number;
+  // Rank in the player pool; none inside a team, where the order doesn't matter.
+  number: number | null;
   leader: boolean;
   active: boolean;
   draggable: boolean;
@@ -860,7 +861,7 @@ function PlayerTile({
         )}
       >
         <span className="flex w-full items-center gap-1.5 text-[11px]">
-          <span className="font-mono text-muted-foreground">#{number}</span>
+          {number !== null && <span className="font-mono text-muted-foreground">#{number}</span>}
           <AllianceTag alliance={p.alliance} className="h-4 px-1 text-[10px]" />
           {p.tcLevel > 0 && (
             <span className={cn("rounded px-1 text-[10px] leading-4 font-semibold whitespace-nowrap", levelColor(p.tcLevel))}>

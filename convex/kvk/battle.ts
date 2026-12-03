@@ -281,7 +281,6 @@ export const mine = query({
       }
       return null;
     };
-    const seat = team.members.indexOf(gameId);
     return {
       player: nameOf(gameId),
       team: team.name,
@@ -289,9 +288,7 @@ export const mine = query({
       alliance: team.alliance ?? null,
       rallyRatio: team.rallyRatio ?? null,
       garrisonRatio: team.garrisonRatio ?? null,
-      seat: seat + 1,
-      size: team.members.length,
-      leader: seat === 0 ? null : (nameOf(team.members[0])?.name ?? null),
+      leader: team.members[0] === gameId ? null : (nameOf(team.members[0])?.name ?? null),
       rallyHero: note?.rallyHero ?? null,
       garrisonHero: note?.garrisonHero ?? null,
     };

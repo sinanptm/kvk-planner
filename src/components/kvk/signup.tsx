@@ -231,7 +231,6 @@ export function MyBattle({ battle }: { battle: Battle }) {
               <AllianceTag alliance={battle.alliance} className="h-5 px-1.5 text-xs" />
             </p>
           )}
-          <p className="text-xs text-muted-foreground">{t("battle.seat", { n: battle.seat, total: battle.size })}</p>
           <p className="flex items-center gap-1 text-sm font-medium text-warning">
             <Crown className="size-3.5" />
             {battle.leader === null ? t("battle.youLead") : t("battle.leader", { name: battle.leader })}
