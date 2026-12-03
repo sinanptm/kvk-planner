@@ -53,9 +53,9 @@ export const HEROES: Hero[] = [
 
 export const HERO_BY_ID = new Map(HEROES.map((x) => [x.id, x]));
 
-// The four hero lists the alliance uses everywhere in KvK.
-export const HERO_ROLES = ["rallyLead", "garrisonLead", "rallyJoin", "garrisonJoin"] as const;
+// The hero lists for joiners: attacking (rallies) and defending (garrisons).
+export const HERO_ROLES = ["rallyJoin", "garrisonJoin"] as const;
 export type HeroRole = (typeof HERO_ROLES)[number];
 
-// A march has 3 heroes. A rally or garrison takes the skill of at most 4 joiners.
-export const ROLE_MAX: Record<HeroRole, number> = { rallyLead: 3, garrisonLead: 3, rallyJoin: 4, garrisonJoin: 4 };
+// A rally or garrison takes the skill of at most 4 joiners.
+export const ROLE_MAX: Record<HeroRole, number> = { rallyJoin: 4, garrisonJoin: 4 };

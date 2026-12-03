@@ -3,7 +3,7 @@
 import { api } from "@convex/_generated/api";
 import { HEROES, HERO_BY_ID, ROLE_MAX, type Hero, type HeroRole, type Troop } from "@convex/lib/heroes";
 import { useMutation, useQuery } from "convex/react";
-import { Info, Search, Shield, ShieldPlus, Swords, X, type LucideIcon } from "lucide-react";
+import { Info, Search, ShieldPlus, Swords, X, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -16,20 +16,6 @@ import { PasswordExpired } from "./password-expired";
 export type HeroPicks = Record<HeroRole, string[]>;
 
 const ROLES: { role: HeroRole; title: string; hint: string; icon: LucideIcon; tone: string }[] = [
-  {
-    role: "rallyLead",
-    title: "Rally leader",
-    hint: "The 3 heroes of the player who starts the rally.",
-    icon: Swords,
-    tone: "from-amber-300 to-orange-600",
-  },
-  {
-    role: "garrisonLead",
-    title: "Garrison leader",
-    hint: "The 3 heroes of the player who holds the castle or turret.",
-    icon: Shield,
-    tone: "from-sky-400 to-blue-600",
-  },
   {
     role: "rallyJoin",
     title: "Rally joiners (attack)",
@@ -95,7 +81,7 @@ export function HeroesView({
   canEdit: boolean;
   onSave: (role: HeroRole, heroes: string[]) => void;
 }) {
-  const [active, setActive] = useState<HeroRole>("rallyLead");
+  const [active, setActive] = useState<HeroRole>("rallyJoin");
   const [troop, setTroop] = useState<Troop | "all">("all");
   const [search, setSearch] = useState("");
 
@@ -115,7 +101,7 @@ export function HeroesView({
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-2">
         {ROLES.map((info) => (
           <RoleCard
             key={info.role}

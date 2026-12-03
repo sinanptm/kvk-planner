@@ -3,14 +3,9 @@ import { mutation, query } from "../_generated/server";
 import { canView, isAdmin, requireAdmin } from "../lib/data";
 import { HERO_BY_ID, ROLE_MAX } from "../lib/heroes";
 
-const roleValidator = v.union(
-  v.literal("rallyLead"),
-  v.literal("garrisonLead"),
-  v.literal("rallyJoin"),
-  v.literal("garrisonJoin"),
-);
+const roleValidator = v.union(v.literal("rallyJoin"), v.literal("garrisonJoin"));
 
-const EMPTY = { rallyLead: [], garrisonLead: [], rallyJoin: [], garrisonJoin: [] };
+const EMPTY = { rallyJoin: [], garrisonJoin: [] };
 
 // The heroes picked for each role. Null for a wrong password.
 export const plan = query({
@@ -18,9 +13,7 @@ export const plan = query({
   handler: async (ctx, { password }) => {
     if (!canView(password)) return null;
     const row = await ctx.db.query("heroPlan").first();
-    const picks = row
-      ? { rallyLead: row.rallyLead, garrisonLead: row.garrisonLead, rallyJoin: row.rallyJoin, garrisonJoin: row.garrisonJoin }
-      : EMPTY;
+    const picks = row ? { rallyJoin: row.rallyJoin, garrisonJoin: row.garrisonJoin } : EMPTY;
     return { canEdit: isAdmin(password), picks };
   },
 });

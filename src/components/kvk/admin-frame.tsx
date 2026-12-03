@@ -94,7 +94,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
         label: "Heroes",
         icon: UserRoundCog,
         title: "Heroes",
-        description: "Heroes for rally and garrison leaders and joiners.",
+        description: "Heroes for rally and garrison joiners.",
       },
     ],
   },
