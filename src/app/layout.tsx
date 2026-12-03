@@ -4,7 +4,6 @@ import { ThemeProvider } from "next-themes";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { Analytics } from "@vercel/analytics/next";
 import { ConvexClientProvider } from "@/components/convex-client-provider";
-import { SiteHeader } from "@/components/site-header";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
@@ -46,8 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ThemeProvider attribute="class" forcedTheme="dark" disableTransitionOnChange>
           <NuqsAdapter>
             <ConvexClientProvider>
-              <SiteHeader />
-              <main className="mx-auto flex w-full max-w-[1800px] flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">{children}</main>
+              {children}
             </ConvexClientProvider>
           </NuqsAdapter>
           <Toaster position="top-center" />

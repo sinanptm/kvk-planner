@@ -1,16 +1,8 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
-import { KvkAdmin } from "@/components/kvk/admin";
+import { AdminOverview } from "@/components/kvk/admin";
 
-export const metadata: Metadata = { title: "Admin", robots: { index: false } };
+export const metadata: Metadata = { title: "Overview" };
 
 export default function AdminPage() {
-  // Admin is English only, so it stays left to right even in Arabic.
-  return (
-    <div dir="ltr" className="contents">
-      <Suspense>
-        <KvkAdmin />
-      </Suspense>
-    </div>
-  );
+  return <AdminOverview />;
 }

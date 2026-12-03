@@ -1,239 +1,94 @@
 "use client";
 
 import { api } from "@convex/_generated/api";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarCheck, CalendarDays, Castle, CircleCheck, Clock, Eye, EyeOff, KeyRound, Lock, LockOpen, Send, LogOut, X, Users, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarDays, CircleCheck, Clock, EyeOff, Lock, LockOpen, Send, X, Users, type LucideIcon } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { errorMessage, useStoredString } from "@/lib/client";
-import { DAYS, DAY_KEYS, SLOTS, dayDate } from "@/lib/kvk";
+import { errorMessage } from "@/lib/client";
+import { DAYS, DAY_KEYS, SLOTS, dayDate, type DayKey } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
 import { AdminBattle } from "./admin-battle";
 import { AdminDay } from "./admin-day";
+import { useAdmin } from "./admin-frame";
 import { ConfirmButton } from "./confirm-button";
-import { PasswordExpired } from "./password-expired";
 import { AdminMissing } from "./admin-missing";
 import { AdminPlayers } from "./admin-players";
 
 export type Dashboard = NonNullable<FunctionReturnType<typeof api.kvk.admin.dashboard>>;
 
-export function KvkAdmin() {
-  return (
-    <AdminShell title="KvK control room" description="Run sign-ups, assign turns and publish the schedule.">
-      {(password, onLogout) => <AdminDashboard password={password} onLogout={onLogout} />}
-    </AdminShell>
-  );
-}
+const OLD_TABS = ["d1", "d2", "d4", "players", "missing"] as const;
 
-export function CastleAdmin() {
-  return (
-    <AdminShell title="Castle battle" description="Saturday, 12:00 to 17:00 UTC. Build the teams for the castle and turrets.">
-      {(password, onLogout) => <AdminBattle password={password} onLogout={onLogout} />}
-    </AdminShell>
-  );
-}
-
-const SECTIONS = [
-  { href: "/admin", label: "Appointments", icon: CalendarDays },
-  { href: "/admin/castle", label: "Castle battle", icon: Castle },
-] as const;
-
-// Page title, login and the switch between the admin's separate areas.
-function AdminShell({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: (password: string, onLogout: () => void) => ReactNode;
-}) {
-  const pathname = usePathname();
-  const [password, setPassword] = useStoredString("kvk:adminPassword");
+// Sign-ups, the schedule, the event dates and how full each day is.
+export function AdminOverview() {
+  const { password, data } = useAdmin();
+  const router = useRouter();
+  // Links from before the sidebar (/admin?tab=players) open the matching page.
+  const [oldTab] = useQueryState("tab", parseAsStringLiteral(OLD_TABS));
+  useEffect(() => {
+    if (oldTab) router.replace(oldTab === "players" || oldTab === "missing" ? `/admin/${oldTab}` : `/admin/turns/${oldTab}`);
+  }, [oldTab, router]);
 
   return (
-    <>
-      <PageHeader eyebrow="Admin" title={title} description={description}>
-        {password && (
-          <Button
-            variant="outline"
-            className="h-10 border-destructive/50 px-4 font-medium text-destructive hover:bg-destructive/10 hover:text-destructive"
-            onClick={() => setPassword(null)}
-          >
-            <LogOut data-icon="inline-start" />
-            Log out
-          </Button>
-        )}
-      </PageHeader>
-      {password && (
-        <nav aria-label="Admin sections" className="grid grid-cols-2 gap-2 sm:flex">
-          {SECTIONS.map(({ href, label, icon: Icon }) => {
-            const on = pathname === href;
-            return (
-              <Link
-                key={href}
-                href={href}
-                aria-current={on ? "page" : undefined}
-                className={cn(
-                  "flex h-12 items-center justify-center gap-2 rounded-xl border px-5 text-sm font-semibold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                  on ? "border-primary/60 bg-primary/15" : "bg-card text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <Icon className={cn("size-4.5", on && "text-primary")} />
-                {label}
-              </Link>
-            );
-          })}
-        </nav>
-      )}
-      {password === undefined ? null : password ? (
-        children(password, () => setPassword(null))
-      ) : (
-        <AdminLogin onLogin={setPassword} />
-      )}
-    </>
-  );
-}
-
-function AdminLogin({ onLogin }: { onLogin: (password: string) => void }) {
-  const convex = useConvex();
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      if (await convex.query(api.kvk.admin.verify, { password: value })) onLogin(value);
-      else toast.error("Wrong password.");
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Card className="mx-auto w-full max-w-md">
-      <CardHeader className="items-center text-center">
-        <span className="mx-auto mb-2 flex size-12 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-          <KeyRound className="size-6" />
-        </span>
-        <CardTitle className="text-xl">Admin login</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={submit} className="flex flex-col gap-3">
-          <Label htmlFor="admin-password" className="sr-only">
-            Password
-          </Label>
-          <Input
-            id="admin-password"
-            type="password"
-            placeholder="Password"
-            autoComplete="current-password"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            className="h-11"
-          />
-          <Button type="submit" className="h-11 text-base" disabled={!value || busy}>
-            Log in
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
-  );
-}
-
-const ADMIN_TABS = ["d1", "d2", "d4", "players", "missing"] as const;
-// Tabs share the width on phones and sit as a compact bar on wide screens.
-const TAB_CLASS = "flex-1 gap-1.5 lg:flex-none lg:px-6";
-
-function AdminDashboard({ password, onLogout }: { password: string; onLogout: () => void }) {
-  const data = useQuery(api.kvk.admin.dashboard, { password });
-  // The open tab lives in the URL (?tab=players), so reloads, links and the back button keep it.
-  const [tab, setTab] = useQueryState(
-    "tab",
-    parseAsStringLiteral(ADMIN_TABS).withDefault("d1").withOptions({ history: "push" }),
-  );
-
-  if (data === undefined) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (data === null) return <PasswordExpired onLogout={onLogout} />;
-
-  return (
-    <>
-      {!data.canEdit && (
-        <div className="flex items-center gap-3 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-3">
-          <Eye className="size-5 shrink-0 text-sky-400" />
-          <p className="text-sm">
-            <span className="font-semibold">View only.</span>{" "}
-            <span className="text-muted-foreground">
-              You can look at everything, but changes are blocked. Only the main admin can assign turns, edit players
-              or publish.
-            </span>
-          </p>
-        </div>
-      )}
-      {/* Phones stack these; wide screens put the three controls in one row and the numbers below. */}
+    <div className="flex flex-col gap-4">
       <div className="grid gap-3 xl:grid-cols-3">
         <SignupsBanner password={password} data={data} />
         <PublishBanner password={password} data={data} />
         <EventDates password={password} data={data} />
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 xl:col-span-3">
-        <Stat icon={Users} label="Players signed up" shortLabel="Players" value={data.players.length} />
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Link href="/admin/players" className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <Stat icon={Users} label="Players signed up" shortLabel="Players" value={data.players.length} />
+        </Link>
         {DAY_KEYS.map((day) => {
           const filled = data.turns.filter((t) => t.day === day).length;
           return (
-            <Stat
+            <Link
               key={day}
-              icon={CalendarCheck}
-              label={`${DAYS[day].label} · ${DAYS[day].title}`}
-              shortLabel={DAYS[day].label}
-              value={`${filled}/${SLOTS.length}`}
-              progress={filled / SLOTS.length}
-            />
+              href={`/admin/turns/${day}`}
+              className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
+              <Stat
+                icon={CalendarCheck}
+                label={`${DAYS[day].label} · ${DAYS[day].title}`}
+                shortLabel={DAYS[day].label}
+                value={`${filled}/${SLOTS.length}`}
+                progress={filled / SLOTS.length}
+              />
+            </Link>
           );
         })}
       </div>
-      </div>
-      <Tabs value={tab} onValueChange={(value) => void setTab(value as (typeof ADMIN_TABS)[number])}>
-        <TabsList className="w-full group-data-horizontal/tabs:h-10 lg:w-auto lg:self-start">
-          {DAY_KEYS.map((day) => (
-            <TabsTrigger key={day} value={day} className={TAB_CLASS}>
-              {DAYS[day].label}
-            </TabsTrigger>
-          ))}
-          <TabsTrigger value="players" className={TAB_CLASS}>
-            Players
-            <span className="hidden font-mono text-xs text-muted-foreground sm:inline">{data.players.length}</span>
-          </TabsTrigger>
-          <TabsTrigger value="missing" className={TAB_CLASS}>
-            Missing
-          </TabsTrigger>
-        </TabsList>
-        {DAY_KEYS.map((day) => (
-          <TabsContent key={day} value={day} className="mt-4">
-            <AdminDay password={password} day={day} data={data} />
-          </TabsContent>
-        ))}
-        <TabsContent value="players" className="mt-4">
-          <AdminPlayers password={password} data={data} />
-        </TabsContent>
-        <TabsContent value="missing" className="mt-4">
-          <AdminMissing password={password} />
-        </TabsContent>
-      </Tabs>
-    </>
+    </div>
   );
+}
+
+export function AdminTurnsPage({ day }: { day: DayKey }) {
+  const { password, data } = useAdmin();
+  return <AdminDay password={password} day={day} data={data} />;
+}
+
+export function AdminPlayersPage() {
+  const { password, data } = useAdmin();
+  return <AdminPlayers password={password} data={data} />;
+}
+
+export function AdminMissingPage() {
+  const { password } = useAdmin();
+  return <AdminMissing password={password} />;
+}
+
+export function AdminCastlePage() {
+  const { password, logout } = useAdmin();
+  return <AdminBattle password={password} onLogout={logout} />;
 }
 
 function Stat({
@@ -250,7 +105,7 @@ function Stat({
   progress?: number;
 }) {
   return (
-    <Card size="sm">
+    <Card size="sm" className="h-full transition-colors hover:bg-muted/40">
       <CardContent className="flex h-full flex-col gap-2 sm:gap-3">
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-xs font-medium text-muted-foreground">

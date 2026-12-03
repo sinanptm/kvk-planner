@@ -316,7 +316,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
 
   return (
     // On wide screens the board is one screen tall (below the site header) and only the lists scroll.
-    <div className="relative flex flex-col gap-4 lg:h-[calc(100dvh-7.5rem)]">
+    <div className="relative flex flex-col gap-4 lg:h-[calc(100dvh-6.5rem)]">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
         <p className={cn("text-sm", swapping ? "font-semibold text-warning" : "text-muted-foreground")}>
           {swapping
