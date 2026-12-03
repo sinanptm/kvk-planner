@@ -3,7 +3,7 @@
 import { api } from "@convex/_generated/api";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarCheck, CalendarDays, CircleCheck, Clock, EyeOff, Lock, LockOpen, Send, X, Users, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarDays, CircleCheck, Clock, EyeOff, Lock, LockOpen, Send, X, UserX, Users, type LucideIcon } from "lucide-react";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { errorMessage } from "@/lib/client";
 import { DAYS, DAY_KEYS, SLOTS, dayDate, type DayKey } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
@@ -25,17 +26,24 @@ import { AdminPlayers } from "./admin-players";
 
 export type Dashboard = NonNullable<FunctionReturnType<typeof api.kvk.admin.dashboard>>;
 
-const OLD_TABS = ["d1", "d2", "d4", "players", "missing"] as const;
+// "players" and "missing" are tabs here; the day values come from links made before the sidebar.
+const TABS = ["players", "missing", "d1", "d2", "d4"] as const;
+// Tabs share the width on phones and sit as a compact bar on wide screens.
+const TAB_CLASS = "flex-1 gap-1.5 lg:flex-none lg:px-6";
 
-// Sign-ups, the schedule, the event dates and how full each day is.
+// Sign-ups, the schedule and how full each day is, then the players and who hasn't signed up as tabs.
 export function AdminOverview() {
   const { password, data } = useAdmin();
   const router = useRouter();
-  // Links from before the sidebar (/admin?tab=players) open the matching page.
-  const [oldTab] = useQueryState("tab", parseAsStringLiteral(OLD_TABS));
+  // The open tab lives in the URL (?tab=missing), so reloads, links and the back button keep it.
+  const [tab, setTab] = useQueryState(
+    "tab",
+    parseAsStringLiteral(TABS).withDefault("players").withOptions({ history: "push" }),
+  );
+  const oldDay = tab !== "players" && tab !== "missing" ? tab : null;
   useEffect(() => {
-    if (oldTab) router.replace(oldTab === "players" || oldTab === "missing" ? `/admin/${oldTab}` : `/admin/turns/${oldTab}`);
-  }, [oldTab, router]);
+    if (oldDay) router.replace(`/admin/turns/${oldDay}`);
+  }, [oldDay, router]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -45,9 +53,7 @@ export function AdminOverview() {
         <EventDates password={password} data={data} />
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Link href="/admin/players" className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-          <Stat icon={Users} label="Players signed up" shortLabel="Players" value={data.players.length} />
-        </Link>
+        <Stat icon={Users} label="Players signed up" shortLabel="Players" value={data.players.length} />
         {DAY_KEYS.map((day) => {
           const filled = data.turns.filter((t) => t.day === day).length;
           return (
@@ -67,6 +73,25 @@ export function AdminOverview() {
           );
         })}
       </div>
+      <Tabs value={oldDay ? "players" : tab} onValueChange={(value) => void setTab(value as (typeof TABS)[number])}>
+        <TabsList className="w-full group-data-horizontal/tabs:h-10 lg:w-auto lg:self-start">
+          <TabsTrigger value="players" className={TAB_CLASS}>
+            <Users />
+            Players
+            <span className="font-mono text-xs text-muted-foreground">{data.players.length}</span>
+          </TabsTrigger>
+          <TabsTrigger value="missing" className={TAB_CLASS}>
+            <UserX />
+            Not signed up
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="players" className="mt-2">
+          <AdminPlayers password={password} data={data} />
+        </TabsContent>
+        <TabsContent value="missing" className="mt-2">
+          <AdminMissing password={password} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
@@ -74,16 +99,6 @@ export function AdminOverview() {
 export function AdminTurnsPage({ day }: { day: DayKey }) {
   const { password, data } = useAdmin();
   return <AdminDay password={password} day={day} data={data} />;
-}
-
-export function AdminPlayersPage() {
-  const { password, data } = useAdmin();
-  return <AdminPlayers password={password} data={data} />;
-}
-
-export function AdminMissingPage() {
-  const { password } = useAdmin();
-  return <AdminMissing password={password} />;
 }
 
 export function AdminCastlePage() {

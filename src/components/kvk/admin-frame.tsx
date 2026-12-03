@@ -14,8 +14,6 @@ import {
   LogOut,
   Menu,
   Swords,
-  UserX,
-  Users,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -72,26 +70,12 @@ const NAV: { group: string; items: NavItem[] }[] = [
         label: "Overview",
         icon: LayoutDashboard,
         title: "Overview",
-        description: "Sign-ups, the schedule and how full each day is.",
+        description: "Sign-ups, the schedule, players and who hasn't signed up.",
+        count: (data) => data.players.length,
       },
       dayItem("d1", Hammer),
       dayItem("d2", FlaskConical),
       dayItem("d4", Swords),
-      {
-        href: "/admin/players",
-        label: "Players",
-        icon: Users,
-        title: "Players",
-        description: "Everyone who signed up, with their speedups and times.",
-        count: (data) => data.players.length,
-      },
-      {
-        href: "/admin/missing",
-        label: "Not signed up",
-        icon: UserX,
-        title: "Not signed up",
-        description: "Alliance members from the game who haven't signed up yet.",
-      },
     ],
   },
   {
