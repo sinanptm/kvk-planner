@@ -10,9 +10,18 @@ export const isRatio = (r: Ratio) =>
   [r.infantry, r.cavalry, r.archer].every((n) => Number.isInteger(n) && n >= 0 && n <= 100) &&
   r.infantry + r.cavalry + r.archer === 100;
 
-// Gives each member one hero from the list, in turn, so every team gets a mix (with 2 heroes: half and half).
-export const spreadHeroes = (members: string[], heroes: string[]) =>
-  heroes.length === 0 ? [] : members.map((gameId, i) => ({ gameId, hero: heroes[i % heroes.length] }));
+// Rally and garrison joiner heroes for each member, taken from each list in turn so every team gets a mix.
+// A hero on both lists (say Hilde) is used for both,
+// so those players keep one hero for attack and defense.
+export function assignJoinHeroes(members: string[], rally: string[], garrison: string[]) {
+  return members.map((gameId, i) => {
+    let r: string | undefined = rally.length ? rally[i % rally.length] : undefined;
+    let g: string | undefined = garrison.length ? garrison[i % garrison.length] : undefined;
+    if (r && garrison.includes(r)) g = r;
+    else if (g && rally.includes(g)) r = g;
+    return { gameId, rally: r, garrison: g };
+  });
+}
 
 // seats: the most players a team takes; null or missing means no limit.
 type Seated = { _id: string; seats?: number | null; members: string[] };

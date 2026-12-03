@@ -437,7 +437,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                     <Link href="/admin/heroes" className="underline">
                       Heroes page
                     </Link>
-                    , taken in turn so each team has a mix. Heroes already given are replaced.
+                    , taken in turn so each team has a mix. A hero on both lists (like Hilde) is used for both. Heroes already given are replaced.
                   </>
                 }
                 actionLabel="Assign heroes"

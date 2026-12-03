@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "../_generated/server";
 import { ratioValidator } from "../schema";
-import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, byLevel, isRatio, spreadHeroes } from "../lib/battle";
+import { MAX_SEATS, MAX_TEAMS, MAX_TEAM_NAME, assignJoinHeroes, byLevel, isRatio } from "../lib/battle";
 import { HERO_BY_ID } from "../lib/heroes";
 import { MAX_PLAYERS } from "../lib/data";
 import { getAccess, requireAccess } from "../lib/access";
@@ -244,8 +244,10 @@ export const assignHeroes = mutation({
       throw new ConvexError("Pick joiner heroes on the Heroes page first.");
     let count = 0;
     for (const team of await listTeams(ctx)) {
-      for (const { gameId, hero } of spreadHeroes(team.members, rally)) await saveHero(ctx, gameId, "rally", hero);
-      for (const { gameId, hero } of spreadHeroes(team.members, garrison)) await saveHero(ctx, gameId, "garrison", hero);
+      for (const pick of assignJoinHeroes(team.members, rally, garrison)) {
+        if (rally.length) await saveHero(ctx, pick.gameId, "rally", pick.rally);
+        if (garrison.length) await saveHero(ctx, pick.gameId, "garrison", pick.garrison);
+      }
       count += team.members.length;
     }
     return count;
@@ -259,6 +261,11 @@ export const setHero = mutation({
     await requireAccess(ctx, password, "battle");
     if (hero !== null && !HERO_BY_ID.has(hero)) throw new ConvexError("Unknown hero.");
     await saveHero(ctx, gameId, kind, hero ?? undefined);
+    // A hero on both joiner lists is used for both attack and defense.
+    const plan = await ctx.db.query("heroPlan").first();
+    const other = kind === "rally" ? "garrison" : "rally";
+    const otherList = (other === "rally" ? plan?.rallyJoin : plan?.garrisonJoin) ?? [];
+    if (hero !== null && otherList.includes(hero)) await saveHero(ctx, gameId, other, hero);
     return null;
   },
 });
