@@ -7,7 +7,7 @@ import { HEROES, HERO_BY_ID } from "@convex/lib/heroes";
 import { Menu } from "@base-ui/react/menu";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarOff, Castle, ClipboardCopy, Crown, LocateFixed, Lock, LockOpen, Plus, RefreshCw, Search, Settings2, Shield, ShieldPlus, Sparkles, Swords, TowerControl, Trash2, UserRoundCog, Wand2, X } from "lucide-react";
+import { CalendarOff, Castle, ClipboardCopy, Crown, Lock, LockOpen, Plus, RefreshCw, Search, Settings2, Shield, ShieldPlus, Sparkles, Swords, TowerControl, Trash2, UserRoundCog, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseAsArrayOf, parseAsStringLiteral, useQueryState } from "nuqs";
@@ -215,7 +215,6 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   const [selected, setSelected] = useState<string[]>([]);
   // The player waiting for a swap partner.
   const [swapping, setSwapping] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
   // The team whose settings dialog is open.
   const [settingsFor, setSettingsFor] = useState<TeamId | null>(null);
@@ -248,18 +247,14 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   const inAlliances = players.filter(
     (p) => !teamOf.has(p.gameId) && (alliances.length === 0 || (alliances as string[]).includes(p.alliance)),
   );
-  const found = search.trim() ? searchPlayers(inAlliances, search) : inAlliances;
-  const pool = found.filter((p) => !p.leave);
+  const pool = inAlliances.filter((p) => !p.leave);
   // Everyone on leave, whatever the filters.
   const away = players.filter((p) => p.leave);
 
-  // Brings a player's card into view, wherever it is. A card hidden by the list's filters gets them cleared.
+  // Brings a player's card into view, wherever it is. A card hidden by the alliance filter gets it cleared.
   const locate = (gameId: string) => {
     const p = playerOf(gameId);
-    if (!teamOf.has(gameId) && !p.leave && !pool.some((x) => x.gameId === gameId)) {
-      setSearch("");
-      void setAlliances([]);
-    }
+    if (!teamOf.has(gameId) && !p.leave && !pool.some((x) => x.gameId === gameId)) void setAlliances([]);
     setSpotlight(gameId);
   };
   useEffect(() => {
@@ -535,16 +530,6 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
             </button>
           );
         })}
-        <FindPlayer
-          players={players}
-          where={(p) => {
-            const t = teamOf.get(p.gameId);
-            if (t) return { label: t.name, leader: t.members[0] === p.gameId, tone: "team" };
-            if (p.leave) return { label: "On leave", leader: false, tone: "leave" };
-            return { label: "Not in a team", leader: false, tone: "free" };
-          }}
-          onPick={locate}
-        />
       </div>
 
       <div className="grid items-start gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-stretch">
@@ -556,16 +541,16 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
             <h3 className="text-sm font-semibold">Not in a team</h3>
             <span className="font-mono text-xs text-muted-foreground">{pool.length}</span>
           </div>
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              aria-label="Search players"
-              placeholder="Search players"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-10 pl-9"
-            />
-          </div>
+          <FindPlayer
+            players={players}
+            where={(p) => {
+              const t = teamOf.get(p.gameId);
+              if (t) return { label: t.name, leader: t.members[0] === p.gameId, tone: "team" };
+              if (p.leave) return { label: "On leave", leader: false, tone: "leave" };
+              return { label: "Not in a team", leader: false, tone: "free" };
+            }}
+            onPick={locate}
+          />
           <div className="flex max-h-72 flex-col gap-1 overflow-y-auto overscroll-contain p-0.5 lg:max-h-none lg:min-h-0 lg:flex-1">
             {pool.map((p) => tile(p, rank.get(p.gameId)!, false, false))}
             {pool.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nobody here.</p>}
@@ -827,7 +812,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
 
 type Where = { label: string; leader: boolean; tone: "team" | "leave" | "free" };
 
-// Search every player by name, alliance or game ID and see which team they are in.
+// The board's one search: every player by name, alliance or game ID, and where each one is.
 // Picking one scrolls to their card.
 function FindPlayer({
   players,
@@ -848,15 +833,15 @@ function FindPlayer({
   };
   return (
     <div
-      className="relative w-full sm:ml-auto sm:w-80"
+      className="relative w-full"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
       }}
     >
-      <LocateFixed className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
-        aria-label="Find a player in any team"
-        placeholder="Find player in any team"
+        aria-label="Search all players"
+        placeholder="Search all players"
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -872,7 +857,7 @@ function FindPlayer({
           else return;
           e.preventDefault();
         }}
-        className="h-9 pr-8 pl-9"
+        className="h-10 pr-8 pl-9"
       />
       {query && (
         <button
@@ -888,7 +873,7 @@ function FindPlayer({
         </button>
       )}
       {open && query.trim() && (
-        <div className="absolute top-full right-0 z-30 mt-1 flex max-h-96 w-full flex-col overflow-y-auto rounded-xl border bg-popover p-1 shadow-lg sm:w-[26rem]">
+        <div className="absolute top-full left-0 z-30 mt-1 flex max-h-96 w-full flex-col overflow-y-auto rounded-xl border bg-popover p-1 shadow-lg sm:w-[26rem]">
           {results.length === 0 && <p className="px-3 py-4 text-center text-sm text-muted-foreground">No player found.</p>}
           {results.map((p, i) => {
             const w = where(p);
