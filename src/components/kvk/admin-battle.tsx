@@ -7,7 +7,7 @@ import { HEROES, HERO_BY_ID } from "@convex/lib/heroes";
 import { Menu } from "@base-ui/react/menu";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarOff, Castle, ClipboardCopy, Crown, Lock, LockOpen, Plus, RefreshCw, Search, Settings2, Shield, ShieldPlus, Sparkles, Swords, TowerControl, Trash2, UserRoundCog, Wand2, X } from "lucide-react";
+import { CalendarOff, Castle, ClipboardCopy, Crown, LocateFixed, Lock, LockOpen, Plus, RefreshCw, Search, Settings2, Shield, ShieldPlus, Sparkles, Swords, TowerControl, Trash2, UserRoundCog, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseAsArrayOf, parseAsStringLiteral, useQueryState } from "nuqs";
@@ -219,6 +219,8 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   const [busy, setBusy] = useState(false);
   // The team whose settings dialog is open.
   const [settingsFor, setSettingsFor] = useState<TeamId | null>(null);
+  // The player picked in Find player: their card is scrolled to and lit up for a moment.
+  const [spotlight, setSpotlight] = useState<string | null>(null);
   const [alliances, setAlliances] = useQueryState(
     "alliances",
     parseAsArrayOf(parseAsStringLiteral(ALLIANCES)).withDefault([]),
@@ -250,6 +252,29 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   const pool = found.filter((p) => !p.leave);
   // Everyone on leave, whatever the filters.
   const away = players.filter((p) => p.leave);
+
+  // Brings a player's card into view, wherever it is. A card hidden by the list's filters gets them cleared.
+  const locate = (gameId: string) => {
+    const p = playerOf(gameId);
+    if (!teamOf.has(gameId) && !p.leave && !pool.some((x) => x.gameId === gameId)) {
+      setSearch("");
+      void setAlliances([]);
+    }
+    setSpotlight(gameId);
+  };
+  useEffect(() => {
+    if (!spotlight) return;
+    const frame = requestAnimationFrame(() =>
+      document
+        .querySelector(`[data-player="${CSS.escape(spotlight)}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }),
+    );
+    const timer = setTimeout(() => setSpotlight(null), 2500);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [spotlight]);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -346,6 +371,7 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
       number={number}
       leader={leader}
       active={selected.includes(p.gameId) || swapping === p.gameId}
+      spotlight={spotlight === p.gameId}
       draggable={canEdit && !fixed.has(p.gameId)}
       onTap={() => tap(p.gameId)}
       onRemove={canEdit && swapOnDrop && !p.locked ? () => moveTo([p.gameId], null) : undefined}
@@ -509,6 +535,16 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
             </button>
           );
         })}
+        <FindPlayer
+          players={players}
+          where={(p) => {
+            const t = teamOf.get(p.gameId);
+            if (t) return { label: t.name, leader: t.members[0] === p.gameId, tone: "team" };
+            if (p.leave) return { label: "On leave", leader: false, tone: "leave" };
+            return { label: "Not in a team", leader: false, tone: "free" };
+          }}
+          onPick={locate}
+        />
       </div>
 
       <div className="grid items-start gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-stretch">
@@ -789,6 +825,106 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
   );
 }
 
+type Where = { label: string; leader: boolean; tone: "team" | "leave" | "free" };
+
+// Search every player by name, alliance or game ID and see which team they are in.
+// Picking one scrolls to their card.
+function FindPlayer({
+  players,
+  where,
+  onPick,
+}: {
+  players: Player[];
+  where: (p: Player) => Where;
+  onPick: (gameId: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [cursor, setCursor] = useState(0);
+  const results = query.trim() ? searchPlayers(players, query).slice(0, 12) : [];
+  const pick = (gameId: string) => {
+    onPick(gameId);
+    setOpen(false);
+  };
+  return (
+    <div
+      className="relative w-full sm:ml-auto sm:w-80"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <LocateFixed className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        aria-label="Find a player in any team"
+        placeholder="Find player in any team"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setCursor(0);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") setCursor((c) => Math.min(c + 1, results.length - 1));
+          else if (e.key === "ArrowUp") setCursor((c) => Math.max(c - 1, 0));
+          else if (e.key === "Enter" && results[cursor]) pick(results[cursor].gameId);
+          else if (e.key === "Escape") setOpen(false);
+          else return;
+          e.preventDefault();
+        }}
+        className="h-9 pr-8 pl-9"
+      />
+      {query && (
+        <button
+          type="button"
+          aria-label="Clear"
+          onClick={() => {
+            setQuery("");
+            setOpen(false);
+          }}
+          className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+        >
+          <X className="size-4" />
+        </button>
+      )}
+      {open && query.trim() && (
+        <div className="absolute top-full right-0 z-30 mt-1 flex max-h-96 w-full flex-col overflow-y-auto rounded-xl border bg-popover p-1 shadow-lg sm:w-[26rem]">
+          {results.length === 0 && <p className="px-3 py-4 text-center text-sm text-muted-foreground">No player found.</p>}
+          {results.map((p, i) => {
+            const w = where(p);
+            return (
+              <button
+                key={p.gameId}
+                type="button"
+                onMouseEnter={() => setCursor(i)}
+                onClick={() => pick(p.gameId)}
+                className={cn(
+                  "flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm outline-none",
+                  i === cursor && "bg-muted",
+                )}
+              >
+                <AllianceTag alliance={p.alliance} className="h-4 shrink-0 px-1 text-[10px]" />
+                <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
+                <span
+                  className={cn(
+                    "flex max-w-[55%] shrink-0 items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-xs font-semibold",
+                    w.tone === "team" && "bg-primary/15 text-foreground",
+                    w.tone === "leave" && "bg-destructive/15 text-red-300",
+                    w.tone === "free" && "text-muted-foreground",
+                  )}
+                >
+                  {w.leader && <Crown className="size-3 shrink-0 text-warning" aria-label="Leader" />}
+                  <span className="truncate">{w.label}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AddTeam({ taken, onAdd }: { taken: string[]; onAdd: (name: string) => Promise<void> }) {
   const [name, setName] = useState("");
   const submit = async (e: FormEvent) => {
@@ -826,6 +962,7 @@ function PlayerTile({
   number,
   leader,
   active,
+  spotlight,
   draggable,
   onTap,
   onRemove,
@@ -838,6 +975,8 @@ function PlayerTile({
   number: number | null;
   leader: boolean;
   active: boolean;
+  // Just found with Find player.
+  spotlight?: boolean;
   draggable: boolean;
   onTap: () => void;
   // Takes the player out of their team. Shown once the card is tapped.
@@ -846,7 +985,7 @@ function PlayerTile({
 }) {
   const removable = active && onRemove;
   return (
-    <div className="relative flex shrink-0 flex-col" {...drop}>
+    <div className="relative flex shrink-0 flex-col" data-player={p.gameId} {...drop}>
       <button
         type="button"
         aria-pressed={active}
@@ -858,6 +997,7 @@ function PlayerTile({
           "flex min-h-13 min-w-0 flex-col justify-center gap-0.5 rounded-lg border px-2.5 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
           ALLIANCE_STYLES[p.alliance]?.tile ?? "bg-muted/40 hover:bg-muted",
           active && "ring-2 ring-white",
+          spotlight && "animate-pulse ring-2 ring-warning",
           p.leave && "opacity-60",
         )}
       >
