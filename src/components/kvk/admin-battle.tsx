@@ -714,7 +714,12 @@ export function BattleBoard({ data, actions }: { data: Board; actions: BattleAct
                     />
                   </div>
                   <div className="flex min-w-0 flex-col gap-1 overscroll-contain p-0.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-                    {t.members.map((m, i) => tile(playerOf(m), null, i === 0, !t.locked, t))}
+                    {t.members.map((m, i) =>
+                      // The alliance filter also hides other alliances' players in teams (the counts stay whole).
+                      alliances.length === 0 || (alliances as string[]).includes(playerOf(m).alliance)
+                        ? tile(playerOf(m), null, i === 0, !t.locked, t)
+                        : null,
+                    )}
                     {t.members.length === 0 && (
                       <p className="rounded-lg border border-dashed px-3 py-4 text-xs text-muted-foreground">
                         No players yet. The first one leads.
