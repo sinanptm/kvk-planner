@@ -310,3 +310,29 @@ export const mine = query({
     };
   },
 });
+
+// Every team for the player page, once the admin shows the teams: names and alliances only, no game IDs.
+// gameId (optional) marks the player looking, so they can spot themselves.
+export const teams = query({
+  args: { gameId: v.optional(v.string()) },
+  handler: async (ctx, { gameId }) => {
+    const settings = await ctx.db.query("settings").first();
+    if (!settings?.battlePublished) return null;
+    const [teams, rosters] = await Promise.all([listTeams(ctx), ctx.db.query("rosters").take(ALLIANCES.length)]);
+    const who = new Map<string, { name: string; alliance: string }>();
+    for (const r of rosters) for (const m of r.members) who.set(m.gameId, { name: m.name, alliance: r.alliance });
+    const me = gameId?.trim();
+    return teams
+      .filter((t) => t.members.length > 0)
+      .map((t) => ({
+        name: t.name,
+        alliance: t.alliance ?? null,
+        rallyRatio: t.rallyRatio ?? null,
+        garrisonRatio: t.garrisonRatio ?? null,
+        members: t.members.flatMap((id, i) => {
+          const p = who.get(id);
+          return p ? [{ ...p, leader: i === 0, you: id === me }] : [];
+        }),
+      }));
+  },
+});

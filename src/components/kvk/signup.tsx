@@ -7,6 +7,7 @@ import type { FunctionReturnType } from "convex/server";
 import { HERO_BY_ID } from "@convex/lib/heroes";
 import { HeroPortrait } from "./hero-portrait";
 import { AllianceTag } from "./alliance-tag";
+import { AllTeams } from "./all-teams";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/page-header";
@@ -100,6 +101,7 @@ export function KvkSignup() {
       ) : (
         <ClosedArea onFound={setGameId} castleOnly={!settings.showPrep} />
       )}
+      {!loading && settings !== undefined && <AllTeams gameId={gameId ?? null} />}
     </>
   );
 }
