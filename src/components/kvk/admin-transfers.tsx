@@ -3,6 +3,7 @@
 import { api } from "@convex/_generated/api";
 import type { Doc } from "@convex/_generated/dataModel";
 import {
+  HIGH_POWER,
   TRANSFER_STATUSES,
   inviteOf,
   invitesUsed,
@@ -52,6 +53,20 @@ const STATUS: Record<TransferStatus, { label: string; tone: string }> = {
 };
 
 const UNIQUE_ALLIANCES = [...new Set(ALLIANCES)];
+
+// Power, as a badge when it's above HIGH_POWER (195M).
+function PowerValue({ power, className }: { power: number | undefined; className?: string }) {
+  if ((power ?? 0) > HIGH_POWER)
+    return (
+      <span
+        className="inline-flex items-center rounded-md border border-violet-400/40 bg-violet-500/20 px-1.5 py-0.5 font-mono font-semibold text-violet-200 tabular-nums"
+        title="Over 195M power"
+      >
+        {formatPower(power)}
+      </span>
+    );
+  return <span className={className}>{formatPower(power)}</span>;
+}
 
 export const formatPower = (n: number | undefined) => {
   if (!n || n <= 0) return "—";
@@ -249,7 +264,7 @@ function TransferBoard({
                       )}
                     </TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
-                      <span className={cn(overCap && "text-warning")}>{formatPower(p.power)}</span>
+                      <PowerValue power={p.power} className={cn(overCap && "text-warning")} />
                     </TableCell>
                     <TableCell className="font-mono text-xs">{p.tcLevel ? tcLabel(p.tcLevel) : "—"}</TableCell>
                     <TableCell className="text-right">
@@ -1261,7 +1276,7 @@ function AddWizard({
                         {mode === "ids" && <span className="w-14 font-mono text-xs">{p.kingdom ? `#${p.kingdom}` : "—"}</span>}
                         <span className={cn("flex w-16 items-center justify-end gap-1 font-mono text-sm tabular-nums", over && "text-amber-300")}>
                           {over && <Star className="size-3" />}
-                          {formatPower(p.power)}
+                          <PowerValue power={p.power} />
                         </span>
                         <span className="w-12 font-mono text-xs">{p.tcLevel ? tcLabel(p.tcLevel) : "—"}</span>
                         <span className="flex w-24 justify-end">

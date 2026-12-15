@@ -10,6 +10,9 @@ export const MAX_TRANSFERS = 500;
 // Defaults until the admins set their own: in-game limits differ by kingdom, so check them there.
 export const DEFAULT_TRANSFER_SETTINGS = { powerCap: 0, normalSlots: 30, specialSlots: 3 };
 
+// Players above this power are shown with a badge on the admin transfer lists.
+export const HIGH_POWER = 195_000_000;
+
 // Statuses that take up an invite: approved players are promised one.
 export const USES_INVITE: readonly TransferStatus[] = ["approved", "invited", "transferred"];
 
