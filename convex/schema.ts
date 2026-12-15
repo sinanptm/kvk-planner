@@ -13,6 +13,15 @@ export const rosterMemberValidator = v.object({
   kills: v.optional(v.number()),
 });
 
+export const transferInvite = v.union(v.literal("normal"), v.literal("special"));
+export const transferStatus = v.union(
+  v.literal("interested"),
+  v.literal("approved"),
+  v.literal("invited"),
+  v.literal("transferred"),
+  v.literal("rejected"),
+);
+
 export const ratioValidator = v.object({ infantry: v.number(), cavalry: v.number(), archer: v.number() });
 
 export default defineSchema({
@@ -141,6 +150,8 @@ export default defineSchema({
     owner: v.boolean(),
     appointments: v.boolean(),
     battle: v.boolean(),
+    // May change the kingdom transfer list. Optional so passwords saved before it existed stay valid.
+    transfer: v.optional(v.boolean()),
   })
     .index("by_password", ["password"])
     .index("by_owner", ["owner"]),
@@ -160,5 +171,91 @@ export default defineSchema({
     battlePublished: v.optional(v.boolean()),
     // True when players should no longer see their prep entry and turns (prep is over).
     prepHidden: v.optional(v.boolean()),
+  }),
+
+  // Kingdom transfer: players from other kingdoms who want to move into ours, and where they stand.
+  transfers: defineTable({
+    gameId: v.string(),
+    name: v.string(),
+    // Their current kingdom (server) and alliance there.
+    fromKingdom: v.optional(v.number()),
+    fromAlliance: v.optional(v.string()),
+    power: v.optional(v.number()),
+    tcLevel: v.optional(v.number()),
+    // Mystic Trial score and migrant score, each with their rank in their own kingdom.
+    mystic: v.optional(v.number()),
+    mysticRank: v.optional(v.number()),
+    migrant: v.optional(v.number()),
+    migrantRank: v.optional(v.number()),
+    // The alliance they will join here.
+    toAlliance: v.optional(v.string()),
+    // Missing means decided by the power cap: over it needs a special invite.
+    invite: v.optional(transferInvite),
+    status: transferStatus,
+    contact: v.optional(v.string()),
+    notes: v.optional(v.string()),
+    // When the game data was last fetched from the MightPulse API.
+    fetchedAt: v.optional(v.number()),
+    // Picked through a share link (see transferLinks). submittedBy is from older links that asked for a name.
+    linkId: v.optional(v.id("transferLinks")),
+    submittedBy: v.optional(v.string()),
+  })
+    .index("by_gameId", ["gameId"])
+    .index("by_status", ["status"])
+    .index("by_linkId", ["linkId"]),
+
+  // Share links for the kingdom transfer: someone in another kingdom opens /transfer/<token> and picks,
+  // from the members saved with the link, the players who want to move to us.
+  transferLinks: defineTable({
+    token: v.string(),
+    kingdom: v.number(),
+    // Who the link is for, e.g. "K1450 · R5 John". Shown to the admins only.
+    label: v.string(),
+    // Most players the link can add.
+    limit: v.number(),
+    active: v.boolean(),
+    // Ms since epoch. Missing means it never expires.
+    expiresAt: v.optional(v.number()),
+    // Where the member list comes from: these alliances' members, and/or the kingdom's top 100 by power.
+    alliances: v.optional(v.array(v.string())),
+    top: v.optional(v.boolean()),
+    // How many members are saved, and when they were loaded from the game.
+    memberCount: v.optional(v.number()),
+    membersAt: v.optional(v.number()),
+    // When the member list was deleted because the link expired (see removeExpiredMembers).
+    membersRemovedAt: v.optional(v.number()),
+    // No longer used: links made before member lists counted their game lookups here.
+    checked: v.optional(v.number()),
+  })
+    .index("by_token", ["token"])
+    .index("by_expiresAt", ["expiresAt"]),
+
+  // The members a share link offers, loaded from the game when the link is made. One row per link,
+  // kept apart so listing links stays light.
+  transferLinkRosters: defineTable({
+    linkId: v.id("transferLinks"),
+    members: v.array(
+      v.object({
+        gameId: v.string(),
+        name: v.string(),
+        alliance: v.optional(v.string()),
+        // Their rank in the alliance, like R4.
+        rank: v.optional(v.string()),
+        power: v.optional(v.number()),
+        tcLevel: v.optional(v.number()),
+        mystic: v.optional(v.number()),
+        mysticRank: v.optional(v.number()),
+        migrant: v.optional(v.number()),
+        migrantRank: v.optional(v.number()),
+      }),
+    ),
+  }).index("by_linkId", ["linkId"]),
+
+  // Single row: the kingdom transfer limits set by the admins.
+  transferSettings: defineTable({
+    // Players above this power need a special invite. 0 means no cap set yet.
+    powerCap: v.number(),
+    normalSlots: v.number(),
+    specialSlots: v.number(),
   }),
 });

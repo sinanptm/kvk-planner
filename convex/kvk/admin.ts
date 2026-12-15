@@ -76,7 +76,7 @@ export const updateSettings = mutation({
 });
 
 // Cancels the planned automatic close, if any. Returns the fields to clear on the settings row.
-async function cancelClose(ctx: MutationCtx, row: Doc<"settings">) {
+export async function cancelClose(ctx: MutationCtx, row: Doc<"settings">) {
   if (row.closeJob) {
     const job = await ctx.db.system.get("_scheduled_functions", row.closeJob);
     if (job?.state.kind === "pending") await ctx.scheduler.cancel(row.closeJob);

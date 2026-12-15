@@ -15,13 +15,18 @@ import type * as kvk_battle from "../kvk/battle.js";
 import type * as kvk_heroes from "../kvk/heroes.js";
 import type * as kvk_lookup from "../kvk/lookup.js";
 import type * as kvk_players from "../kvk/players.js";
+import type * as kvk_reset from "../kvk/reset.js";
 import type * as kvk_schedule from "../kvk/schedule.js";
+import type * as kvk_transferLinks from "../kvk/transferLinks.js";
+import type * as kvk_transfers from "../kvk/transfers.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_battle from "../lib/battle.js";
 import type * as lib_data from "../lib/data.js";
 import type * as lib_heroes from "../lib/heroes.js";
 import type * as lib_kvk from "../lib/kvk.js";
+import type * as lib_reset from "../lib/reset.js";
 import type * as lib_search from "../lib/search.js";
+import type * as lib_transfer from "../lib/transfer.js";
 
 import type {
   ApiFromModules,
@@ -37,13 +42,18 @@ declare const fullApi: ApiFromModules<{
   "kvk/heroes": typeof kvk_heroes;
   "kvk/lookup": typeof kvk_lookup;
   "kvk/players": typeof kvk_players;
+  "kvk/reset": typeof kvk_reset;
   "kvk/schedule": typeof kvk_schedule;
+  "kvk/transferLinks": typeof kvk_transferLinks;
+  "kvk/transfers": typeof kvk_transfers;
   "lib/access": typeof lib_access;
   "lib/battle": typeof lib_battle;
   "lib/data": typeof lib_data;
   "lib/heroes": typeof lib_heroes;
   "lib/kvk": typeof lib_kvk;
+  "lib/reset": typeof lib_reset;
   "lib/search": typeof lib_search;
+  "lib/transfer": typeof lib_transfer;
 }>;
 
 /**

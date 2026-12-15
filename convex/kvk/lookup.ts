@@ -25,7 +25,7 @@ export const cleanLookupId = (raw: string) => {
   return id;
 };
 
-async function callApi(path: string, timeoutMs = 40_000): Promise<{ status: number; body: unknown }> {
+export async function callApi(path: string, timeoutMs = 40_000): Promise<{ status: number; body: unknown }> {
   const key = process.env.MIGHTPULSE_API_KEY;
   if (!key) throw new ConvexError("MIGHTPULSE_API_KEY is not set in the Convex dashboard.");
   const res = await fetch(`${API}${path}`, {
@@ -39,10 +39,10 @@ async function callApi(path: string, timeoutMs = 40_000): Promise<{ status: numb
   return { status: res.status, body };
 }
 
-const asRecord = (x: unknown): Record<string, unknown> =>
+export const asRecord = (x: unknown): Record<string, unknown> =>
   x && typeof x === "object" ? (x as Record<string, unknown>) : {};
-const asString = (x: unknown) => (typeof x === "string" ? x : typeof x === "number" ? String(x) : "");
-const asNumber = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
+export const asString = (x: unknown) => (typeof x === "string" ? x : typeof x === "number" ? String(x) : "");
+export const asNumber = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : 0);
 
 const lookupStatus = v.union(
   v.literal("ok"),

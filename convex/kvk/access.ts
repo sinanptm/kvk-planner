@@ -21,7 +21,7 @@ export const list = query({
       : envKeys().map((k, i) => ({ ...k, _id: null, _creationTime: i }));
     return rows
       .sort((a, b) => Number(b.owner) - Number(a.owner) || a._creationTime - b._creationTime)
-      .map(({ _id, name, password, owner, appointments, battle }) => ({
+      .map(({ _id, name, password, owner, appointments, battle, transfer }) => ({
         // Null until the passwords are first saved in the app (they still come from the Convex dashboard).
         id: _id,
         name,
@@ -29,6 +29,7 @@ export const list = query({
         owner,
         appointments: owner || appointments,
         battle: owner || battle,
+        transfer: owner || (transfer ?? false),
       }));
   },
 });
@@ -68,15 +69,22 @@ async function rowFor(ctx: MutationCtx, id: string | null, envName: string) {
 }
 
 export const add = mutation({
-  args: { password: v.string(), name: v.string(), newPassword: v.string(), appointments: v.boolean(), battle: v.boolean() },
-  handler: async (ctx, { password, name, newPassword, appointments, battle }) => {
+  args: {
+    password: v.string(),
+    name: v.string(),
+    newPassword: v.string(),
+    appointments: v.boolean(),
+    battle: v.boolean(),
+    transfer: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { password, name, newPassword, appointments, battle, transfer }) => {
     await requireAccess(ctx, password, "owner");
     await saveEnvKeys(ctx);
     if ((await ctx.db.query("adminKeys").take(MAX_KEYS)).length >= MAX_KEYS)
       throw new ConvexError(`At most ${MAX_KEYS} passwords.`);
     const clean = cleanPassword(newPassword);
     await ensureUnique(ctx, clean);
-    await ctx.db.insert("adminKeys", { name: cleanName(name), password: clean, owner: false, appointments, battle });
+    await ctx.db.insert("adminKeys", { name: cleanName(name), password: clean, owner: false, appointments, battle, transfer: transfer ?? false });
   },
 });
 
@@ -91,8 +99,9 @@ export const update = mutation({
     newPassword: v.optional(v.string()),
     appointments: v.optional(v.boolean()),
     battle: v.optional(v.boolean()),
+    transfer: v.optional(v.boolean()),
   },
-  handler: async (ctx, { password, id, envName, name, newPassword, appointments, battle }) => {
+  handler: async (ctx, { password, id, envName, name, newPassword, appointments, battle, transfer }) => {
     await requireAccess(ctx, password, "owner");
     const row = await rowFor(ctx, id, envName);
     const clean = newPassword === undefined ? undefined : cleanPassword(newPassword);
@@ -102,6 +111,7 @@ export const update = mutation({
       ...(clean !== undefined && { password: clean }),
       ...(!row.owner && appointments !== undefined && { appointments }),
       ...(!row.owner && battle !== undefined && { battle }),
+      ...(!row.owner && transfer !== undefined && { transfer }),
     });
   },
 });

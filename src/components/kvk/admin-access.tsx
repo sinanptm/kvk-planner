@@ -3,7 +3,7 @@
 import { api } from "@convex/_generated/api";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CalendarClock, Castle, Copy, Crown, Eye, EyeOff, KeyRound, Pencil, Plus, Shuffle, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, CalendarClock, Castle, Copy, Crown, Eye, EyeOff, KeyRound, Pencil, Plus, Shuffle, Trash2, type LucideIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,16 +18,17 @@ import { accessLabel, useAdmin } from "./admin-frame";
 import { ConfirmButton } from "./confirm-button";
 
 export type AccessKey = NonNullable<FunctionReturnType<typeof api.kvk.access.list>>[number];
-type Area = "appointments" | "battle";
+type Area = "appointments" | "battle" | "transfer";
 
 const AREAS: { key: Area; icon: LucideIcon; title: string; text: string }[] = [
   { key: "appointments", icon: CalendarClock, title: "Appointments", text: "Sign-ups, prep turns, players and what players see." },
   { key: "battle", icon: Castle, title: "Castle battle", text: "Teams, troop ratios and heroes." },
+  { key: "transfer", icon: ArrowRightLeft, title: "Transfers", text: "Players moving into our kingdom." },
 ];
 
 export type AccessActions = {
-  add: (key: { name: string; newPassword: string; appointments: boolean; battle: boolean }) => Promise<unknown>;
-  update: (key: AccessKey, change: { name?: string; newPassword?: string; appointments?: boolean; battle?: boolean }) => Promise<unknown>;
+  add: (key: { name: string; newPassword: string } & Record<Area, boolean>) => Promise<unknown>;
+  update: (key: AccessKey, change: { name?: string; newPassword?: string } & Partial<Record<Area, boolean>>) => Promise<unknown>;
   remove: (key: AccessKey) => Promise<unknown>;
 };
 
@@ -150,7 +151,7 @@ function KeyCard({ item, actions }: { item: AccessKey; actions: AccessActions })
         {item.owner ? (
           <p className="text-xs text-muted-foreground">Can change everything and manage passwords.</p>
         ) : (
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-3">
             {AREAS.map(({ key, icon: AreaIcon, title, text }) => (
               <label key={key} className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5">
                 <AreaIcon className={cn("size-4 shrink-0", item[key] ? "text-success" : "text-muted-foreground")} />
@@ -276,7 +277,7 @@ function EditKey({
 function AddKey({ onAdd }: { onAdd: AccessActions["add"] }) {
   const [name, setName] = useState("");
   const [pw, setPw] = useState("");
-  const [areas, setAreas] = useState<Record<Area, boolean>>({ appointments: false, battle: false });
+  const [areas, setAreas] = useState<Record<Area, boolean>>({ appointments: false, battle: false, transfer: false });
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -287,7 +288,7 @@ function AddKey({ onAdd }: { onAdd: AccessActions["add"] }) {
       toast.success(`"${name.trim()}" added.`);
       setName("");
       setPw("");
-      setAreas({ appointments: false, battle: false });
+      setAreas({ appointments: false, battle: false, transfer: false });
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -327,7 +328,7 @@ function AddKey({ onAdd }: { onAdd: AccessActions["add"] }) {
               </label>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">With both off, this password can only look.</p>
+          <p className="text-xs text-muted-foreground">With all off, this password can only look.</p>
           <Button type="submit" className="self-start" disabled={busy || !name.trim() || pw.trim().length < 6}>
             Add password
           </Button>

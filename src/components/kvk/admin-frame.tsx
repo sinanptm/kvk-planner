@@ -5,6 +5,7 @@ import { useConvex, useQuery } from "convex/react";
 import {
   Castle,
   Crown,
+  ArrowRightLeft,
   ExternalLink,
   Eye,
   FlaskConical,
@@ -13,6 +14,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  RotateCcw,
   ShieldCheck,
   Swords,
   UserRoundCog,
@@ -108,6 +110,18 @@ const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
+    group: "Kingdom",
+    items: [
+      {
+        href: "/admin/transfers",
+        label: "Transfers",
+        icon: ArrowRightLeft,
+        title: "Kingdom transfer",
+        description: "Players moving into our kingdom: power, server, invite and status.",
+      },
+    ],
+  },
+  {
     group: "Settings",
     items: [
       {
@@ -118,6 +132,14 @@ const NAV: { group: string; items: NavItem[] }[] = [
         description: "Admin passwords and what each one can change.",
         ownerOnly: true,
       },
+      {
+        href: "/admin/reset",
+        label: "Reset KvK",
+        icon: RotateCcw,
+        title: "Reset KvK",
+        description: "Clear the last KvK's sign-ups, turns and teams before a new one.",
+        ownerOnly: true,
+      },
     ],
   },
 ];
@@ -125,10 +147,13 @@ const NAV: { group: string; items: NavItem[] }[] = [
 // What a password may change, in a few words.
 export function accessLabel(access: Dashboard["access"]) {
   if (access.owner) return "Main admin";
-  if (access.appointments && access.battle) return "Can edit all";
-  if (access.appointments) return "Appointments";
-  if (access.battle) return "Castle battle";
-  return "View only";
+  const areas = [
+    access.appointments && "Appointments",
+    access.battle && "Castle battle",
+    access.transfer && "Transfers",
+  ].filter(Boolean);
+  if (areas.length === 3) return "Can edit all";
+  return areas.length ? areas.join(", ") : "View only";
 }
 
 const ALL_ITEMS = NAV.flatMap((g) => g.items);

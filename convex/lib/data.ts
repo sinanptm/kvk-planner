@@ -5,7 +5,7 @@ import { ALLIANCES, MAX_TRUEGOLD, isValidSlot, type DayKey } from "./kvk";
 
 // Upper bounds for reads. A kingdom never has anywhere near this many players.
 export const MAX_PLAYERS = 2000;
-const MAX_TURNS = 200;
+export const MAX_TURNS = 200;
 
 export const DEFAULT_SETTINGS = {
   eventName: "KvK",
