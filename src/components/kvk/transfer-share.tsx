@@ -104,7 +104,13 @@ function OpenPage({ token, link }: { token: string; link: OpenLink }) {
       <PageHeader
         eyebrow="Kingdom transfer"
         title={`Moving to Kingdom ${link.ourKingdom}`}
-        description={`Find the players of Kingdom ${link.kingdom} who want to transfer to us and add them. Our admins decide who gets an invite.`}
+        description={
+          <>
+            Welcome, <span className="font-medium text-foreground">Kingdom {link.kingdom}</span>! Search for the players who&apos;d like to
+            join us and tap <span className="font-medium text-foreground">Add</span> next to their names. Our admins review every player
+            and reach out with an invite.
+          </>
+        }
       />
 
       <Card className="gap-0 py-0">
