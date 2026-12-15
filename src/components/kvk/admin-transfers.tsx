@@ -171,12 +171,79 @@ function TransferBoard({
   // Migrant score is shown only when the game has it for someone on the list.
   const hasMigrant = players.some((p) => p.migrant);
 
+  // Which share link brought the player, and whether they're already in our kingdom.
+  const originNotes = (p: Row) => (
+    <>
+      {(p.linkId || p.submittedBy) && (
+        <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Sent through a share link">
+          <Link2 className="size-3" />
+          {(p.linkId && linkLabel.get(p.linkId)) ?? p.submittedBy ?? "Share link"}
+        </span>
+      )}
+      {p.fromKingdom === KINGDOM_ID && p.status !== "transferred" && <span className="text-xs text-success">Now in our kingdom</span>}
+    </>
+  );
+
+  const rowActions = (p: Row) =>
+    canEdit && (
+      <div className="flex justify-end gap-0.5">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Update ${p.name} from the game`}
+          title="Update power, kingdom and alliance from the game"
+          disabled={refreshing !== null}
+          onClick={() => void refreshRow(p)}
+        >
+          <RefreshCw className={cn(refreshing === p._id && "animate-spin")} />
+        </Button>
+        <Button variant="ghost" size="icon-sm" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>
+          <Pencil />
+        </Button>
+        <ConfirmButton
+          size="icon-sm"
+          variant="ghost"
+          className="text-destructive"
+          title={`Remove ${p.name}?`}
+          description="They are taken off the transfer list."
+          actionLabel="Remove"
+          onConfirm={() => run(() => remove({ password, id: p._id }), `${p.name} removed.`)}
+        >
+          <Trash2 />
+        </ConfirmButton>
+      </div>
+    );
+
+  const pickers = (p: Row, className?: string) => {
+    const overCap = settings.powerCap > 0 && (p.power ?? 0) > settings.powerCap;
+    return {
+      invite: (
+        <InvitePicker
+          value={p.invite ?? null}
+          effective={inviteOf(p, settings.powerCap)}
+          overCap={overCap}
+          disabled={!canEdit}
+          onChange={(next) => void run(() => update({ password, id: p._id, invite: next }))}
+          className={className}
+        />
+      ),
+      status: (
+        <StatusPicker
+          value={p.status}
+          disabled={!canEdit}
+          onChange={(status) => void run(() => update({ password, id: p._id, status }))}
+          className={className}
+        />
+      ),
+    };
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <LimitCards password={password} canEdit={canEdit} settings={settings} used={used} counts={counts} total={players.length} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-52 flex-1 sm:max-w-xs">
+        <div className="relative w-full sm:w-auto sm:max-w-xs sm:min-w-52 sm:flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
@@ -185,13 +252,13 @@ function TransferBoard({
             className="pl-8"
           />
         </div>
-        <div className="flex flex-wrap gap-1">
+        <div className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>*]:shrink-0">
           <FilterChip on={filter === "all"} onClick={() => setFilter("all")} label="All" count={players.length} />
           {TRANSFER_STATUSES.map((s) => (
             <FilterChip key={s} on={filter === s} onClick={() => setFilter(s)} label={STATUS[s].label} count={counts[s]} />
           ))}
         </div>
-        <div className="ml-auto flex gap-2">
+        <div className="flex w-full gap-2 sm:ml-auto sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
           <Button variant="outline" onClick={() => setSharing(true)}>
             <Link2 />
             Share links
@@ -212,7 +279,73 @@ function TransferBoard({
           </CardContent>
         </Card>
       ) : (
-        <Card className="py-0">
+        <>
+        <div className="flex flex-col gap-2 md:hidden">
+          {shown.map((p) => {
+            const overCap = settings.powerCap > 0 && (p.power ?? 0) > settings.powerCap;
+            const { invite, status } = pickers(p, "w-full");
+            const notes = [p.contact, p.notes].filter(Boolean).join(" · ");
+            return (
+              <Card key={p._id} size="sm" className="gap-0 py-0">
+                <div className="flex flex-col gap-2.5 p-3">
+                  <div className="flex items-start gap-2">
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="truncate font-medium">{p.name}</span>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                        <button
+                          type="button"
+                          onClick={() => void copyText(p.gameId, "ID copied")}
+                          className="flex items-center gap-1 font-mono hover:text-foreground"
+                        >
+                          {p.gameId}
+                          <Copy className="size-3" />
+                        </button>
+                        <span className="flex items-center gap-1.5">
+                          <span className="font-mono text-foreground/80">{p.fromKingdom ? `#${p.fromKingdom}` : "—"}</span>
+                          {p.fromAlliance && <AllianceTag alliance={p.fromAlliance} />}
+                        </span>
+                      </span>
+                      {originNotes(p)}
+                    </div>
+                    <div className="-mt-1 -mr-1 shrink-0">{rowActions(p)}</div>
+                  </div>
+                  <dl className="grid grid-cols-[auto_1fr_1fr_auto] gap-3 rounded-lg bg-muted/40 px-2.5 py-2 text-xs [&_dd>span]:items-start">
+                    <div className="flex flex-col gap-1">
+                      <dt className="text-muted-foreground">Power</dt>
+                      <dd className="flex flex-col items-start gap-0.5 font-mono text-sm tabular-nums">
+                        <PowerValue power={p.power} className={cn(overCap && "text-warning")} />
+                        <span className="text-[11px] text-muted-foreground">{p.tcLevel ? tcLabel(p.tcLevel) : "—"}</span>
+                      </dd>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <dt className="text-muted-foreground">Mystic</dt>
+                      <dd>
+                        <RankedScore score={p.mystic} rank={p.mysticRank} format={formatScore} />
+                      </dd>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <dt className="text-muted-foreground">Migrant</dt>
+                      <dd>
+                        <RankedScore score={p.migrant} rank={p.migrantRank} format={formatCompact} />
+                      </dd>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <dt className="text-muted-foreground">Joins</dt>
+                      <dd>{p.toAlliance ? <AllianceTag alliance={p.toAlliance} /> : <span className="text-muted-foreground">—</span>}</dd>
+                    </div>
+                  </dl>
+                  {notes && <p className="text-xs text-muted-foreground">{notes}</p>}
+                  <div className="grid grid-cols-2 gap-2">
+                    {status}
+                    {invite}
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+          {shown.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Nobody matches.</p>}
+        </div>
+        <Card className="hidden py-0 md:flex">
           <Table>
             <TableHeader>
               <TableRow>
@@ -231,7 +364,6 @@ function TransferBoard({
             </TableHeader>
             <TableBody>
               {shown.map((p) => {
-                const invite = inviteOf(p, settings.powerCap);
                 const overCap = settings.powerCap > 0 && (p.power ?? 0) > settings.powerCap;
                 return (
                   <TableRow key={p._id}>
@@ -253,15 +385,7 @@ function TransferBoard({
                         <span className="font-mono text-sm">{p.fromKingdom ? `#${p.fromKingdom}` : "—"}</span>
                         {p.fromAlliance && <AllianceTag alliance={p.fromAlliance} />}
                       </div>
-                      {(p.linkId || p.submittedBy) && (
-                        <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Sent through a share link">
-                          <Link2 className="size-3" />
-                          {(p.linkId && linkLabel.get(p.linkId)) ?? p.submittedBy ?? "Share link"}
-                        </span>
-                      )}
-                      {p.fromKingdom === KINGDOM_ID && p.status !== "transferred" && (
-                        <span className="text-xs text-success">Now in our kingdom</span>
-                      )}
+                      {originNotes(p)}
                     </TableCell>
                     <TableCell className="text-right font-mono tabular-nums">
                       <PowerValue power={p.power} className={cn(overCap && "text-warning")} />
@@ -276,57 +400,14 @@ function TransferBoard({
                       </TableCell>
                     )}
                     <TableCell>{p.toAlliance ? <AllianceTag alliance={p.toAlliance} /> : <span className="text-muted-foreground">—</span>}</TableCell>
-                    <TableCell>
-                      <InvitePicker
-                        value={p.invite ?? null}
-                        effective={invite}
-                        overCap={overCap}
-                        disabled={!canEdit}
-                        onChange={(next) => void run(() => update({ password, id: p._id, invite: next }))}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <StatusPicker
-                        value={p.status}
-                        disabled={!canEdit}
-                        onChange={(status) => void run(() => update({ password, id: p._id, status }))}
-                      />
-                    </TableCell>
+                    <TableCell>{pickers(p).invite}</TableCell>
+                    <TableCell>{pickers(p).status}</TableCell>
                     <TableCell className="max-w-56">
                       <p className="truncate text-xs text-muted-foreground" title={[p.contact, p.notes].filter(Boolean).join(" · ")}>
                         {[p.contact, p.notes].filter(Boolean).join(" · ") || "—"}
                       </p>
                     </TableCell>
-                    <TableCell>
-                      {canEdit && (
-                        <div className="flex justify-end gap-0.5">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Update ${p.name} from the game`}
-                            title="Update power, kingdom and alliance from the game"
-                            disabled={refreshing !== null}
-                            onClick={() => void refreshRow(p)}
-                          >
-                            <RefreshCw className={cn(refreshing === p._id && "animate-spin")} />
-                          </Button>
-                          <Button variant="ghost" size="icon-sm" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>
-                            <Pencil />
-                          </Button>
-                          <ConfirmButton
-                            size="icon-sm"
-                            variant="ghost"
-                            className="text-destructive"
-                            title={`Remove ${p.name}?`}
-                            description="They are taken off the transfer list."
-                            actionLabel="Remove"
-                            onConfirm={() => run(() => remove({ password, id: p._id }), `${p.name} removed.`)}
-                          >
-                            <Trash2 />
-                          </ConfirmButton>
-                        </div>
-                      )}
-                    </TableCell>
+                    <TableCell>{rowActions(p)}</TableCell>
                   </TableRow>
                 );
               })}
@@ -340,6 +421,7 @@ function TransferBoard({
             </TableBody>
           </Table>
         </Card>
+        </>
       )}
 
       {canEdit && (
@@ -409,7 +491,7 @@ function LimitCards({
   };
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       <StatCard label="Power cap" hint="Players above it need a special invite.">
         <EditableValue
           value={settings.powerCap}
@@ -468,7 +550,7 @@ function StatCard({ label, hint, children }: { label: string; hint: string; chil
       <CardContent className="flex flex-col gap-1">
         <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
         {children}
-        <p className="text-xs text-muted-foreground">{hint}</p>
+        <p className="hidden text-xs text-muted-foreground sm:block">{hint}</p>
       </CardContent>
     </Card>
   );
@@ -537,7 +619,17 @@ function EditableValue({
 
 // ---- Row pickers ----
 
-function StatusPicker({ value, disabled, onChange }: { value: TransferStatus; disabled: boolean; onChange: (s: TransferStatus) => void }) {
+function StatusPicker({
+  value,
+  disabled,
+  onChange,
+  className,
+}: {
+  value: TransferStatus;
+  disabled: boolean;
+  onChange: (s: TransferStatus) => void;
+  className?: string;
+}) {
   return (
     <Select
       value={value}
@@ -546,7 +638,7 @@ function StatusPicker({ value, disabled, onChange }: { value: TransferStatus; di
         if (v && v !== value) onChange(v as TransferStatus);
       }}
     >
-      <SelectTrigger size="sm" aria-label="Status" className={cn("w-32 border", STATUS[value].tone)}>
+      <SelectTrigger size="sm" aria-label="Status" className={cn("w-32 border", STATUS[value].tone, className)}>
         {STATUS[value].label}
       </SelectTrigger>
       <SelectContent>
@@ -569,12 +661,14 @@ function InvitePicker({
   overCap,
   disabled,
   onChange,
+  className,
 }: {
   value: TransferInvite | null;
   effective: TransferInvite;
   overCap: boolean;
   disabled: boolean;
   onChange: (v: TransferInvite | null) => void;
+  className?: string;
 }) {
   // Set to normal by hand while over the cap: the game won't let them in without a special invite.
   const mismatch = overCap && effective === "normal";
@@ -591,7 +685,7 @@ function InvitePicker({
       <SelectTrigger
         size="sm"
         aria-label="Invite"
-        className={cn("w-28", effective === "special" && "border-amber-400/40 bg-amber-400/10 text-amber-300")}
+        className={cn("w-auto min-w-28", effective === "special" && "border-amber-400/40 bg-amber-400/10 text-amber-300", className)}
         title={value ? "Set by hand" : "From the power cap"}
       >
         <span className="flex items-center gap-1">
@@ -1049,7 +1143,7 @@ function AddWizard({
       <Dialog open={open} onOpenChange={(o) => !o && requestClose()}>
         <DialogContent className="h-[min(88dvh,780px)] max-w-4xl gap-0 overflow-hidden p-0">
           {/* Header: title and the three steps */}
-          <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 border-b px-5 py-4">
+          <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 border-b px-4 py-3 sm:px-5 sm:py-4">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <DialogTitle className="text-lg">Add players</DialogTitle>
               <DialogDescription>
@@ -1060,10 +1154,10 @@ function AddWizard({
                     : candidates?.title}
               </DialogDescription>
             </div>
-            <ol className="flex items-center gap-2">
+            <ol className="order-last flex w-full items-center gap-2 sm:order-none sm:w-auto">
               {STEPS.map((s, i) => (
                 <li key={s.key} className="flex items-center gap-2">
-                  {i > 0 && <span className={cn("h-px w-6", i <= stepIndex ? "bg-primary" : "bg-border")} />}
+                  {i > 0 && <span className={cn("h-px w-4 sm:w-6", i <= stepIndex ? "bg-primary" : "bg-border")} />}
                   <span
                     className={cn(
                       "flex size-6 items-center justify-center rounded-full border text-xs font-semibold",
@@ -1084,7 +1178,7 @@ function AddWizard({
           </div>
 
           {/* Body */}
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-5">
             {step === "mode" && (
               <div className="grid gap-3 sm:grid-cols-3">
                 {MODES.map(({ key, icon: Icon, title, text }) => (
@@ -1096,9 +1190,9 @@ function AddWizard({
                       setAlliances(null);
                       setStep("source");
                     }}
-                    className="group flex flex-col gap-3 rounded-xl border p-5 text-left outline-none transition-colors hover:border-primary/60 hover:bg-primary/5 focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="group grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-xl border p-4 text-left outline-none transition-colors hover:border-primary/60 hover:bg-primary/5 focus-visible:ring-3 focus-visible:ring-ring/50 sm:flex sm:flex-col sm:items-start sm:gap-3 sm:p-5"
                   >
-                    <span className="flex size-11 items-center justify-center rounded-xl bg-primary/15 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                    <span className="row-span-2 flex size-11 items-center justify-center rounded-xl bg-primary/15 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                       <Icon className="size-5" />
                     </span>
                     <span className="text-base font-semibold">{title}</span>
@@ -1202,7 +1296,7 @@ function AddWizard({
                             <span className="w-6 text-right font-mono text-xs text-muted-foreground">{i + 1}</span>
                             <AllianceTag alliance={a.tag} />
                             <span className="min-w-0 flex-1 truncate">{a.name}</span>
-                            <span className="font-mono text-xs text-muted-foreground">{a.members} members</span>
+                            <span className="hidden font-mono text-xs text-muted-foreground sm:inline">{a.members} members</span>
                             <span className="w-16 text-right font-mono text-xs tabular-nums">{formatPower(a.power)}</span>
                           </button>
                         ))}
@@ -1235,12 +1329,12 @@ function AddWizard({
                   <div className="sticky top-0 z-10 flex items-center gap-3 border-b bg-popover px-3 py-2 text-xs font-medium text-muted-foreground">
                     <span className="w-4" />
                     <span className="flex-1">Player</span>
-                    {mode !== "alliance" && <span className="w-14">Alliance</span>}
-                    {mode === "ids" && <span className="w-14">Kingdom</span>}
+                    {mode !== "alliance" && <span className="hidden w-14 md:block">Alliance</span>}
+                    {mode === "ids" && <span className="hidden w-14 md:block">Kingdom</span>}
                     <span className="w-16 text-right">Power</span>
-                    <span className="w-12">Level</span>
-                    <span className="w-24 text-right">Mystic Trial</span>
-                    {pickHasMigrant && <span className="w-24 text-right">Migrant</span>}
+                    <span className="hidden w-12 md:block">Level</span>
+                    <span className="hidden w-24 text-right md:block">Mystic Trial</span>
+                    {pickHasMigrant && <span className="hidden w-24 text-right md:block">Migrant</span>}
                     {mode !== "kingdom" && <span className="hidden w-14 text-right md:block">Active</span>}
                   </div>
                   {shown.map((p) => {
@@ -1269,21 +1363,28 @@ function AddWizard({
                             {onList && <span className="rounded bg-muted px-1.5 text-[11px]">Already on the list</span>}
                           </span>
                           <span className="font-mono text-xs text-muted-foreground">{p.gameId}</span>
+                          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground md:hidden">
+                            {mode !== "alliance" && p.alliance && <AllianceTag alliance={p.alliance} />}
+                            {mode === "ids" && p.kingdom ? <span className="font-mono">#{p.kingdom}</span> : null}
+                            {p.tcLevel ? <span className="font-mono">{tcLabel(p.tcLevel)}</span> : null}
+                            {p.mystic ? <span>Mystic {formatScore(p.mystic)}{p.mysticRank ? ` (#${p.mysticRank})` : ""}</span> : null}
+                            {p.migrant ? <span>Migrant {formatCompact(p.migrant)}</span> : null}
+                          </span>
                         </span>
                         {mode !== "alliance" && (
-                          <span className="w-14">{p.alliance ? <AllianceTag alliance={p.alliance} /> : <span className="text-muted-foreground">—</span>}</span>
+                          <span className="hidden w-14 md:block">{p.alliance ? <AllianceTag alliance={p.alliance} /> : <span className="text-muted-foreground">—</span>}</span>
                         )}
-                        {mode === "ids" && <span className="w-14 font-mono text-xs">{p.kingdom ? `#${p.kingdom}` : "—"}</span>}
+                        {mode === "ids" && <span className="hidden w-14 font-mono text-xs md:block">{p.kingdom ? `#${p.kingdom}` : "—"}</span>}
                         <span className={cn("flex w-16 items-center justify-end gap-1 font-mono text-sm tabular-nums", over && "text-amber-300")}>
                           {over && <Star className="size-3" />}
                           <PowerValue power={p.power} />
                         </span>
-                        <span className="w-12 font-mono text-xs">{p.tcLevel ? tcLabel(p.tcLevel) : "—"}</span>
-                        <span className="flex w-24 justify-end">
+                        <span className="hidden w-12 font-mono text-xs md:block">{p.tcLevel ? tcLabel(p.tcLevel) : "—"}</span>
+                        <span className="hidden w-24 justify-end md:flex">
                           <RankedScore score={p.mystic} rank={p.mysticRank} format={formatScore} />
                         </span>
                         {pickHasMigrant && (
-                          <span className="flex w-24 justify-end">
+                          <span className="hidden w-24 justify-end md:flex">
                             <RankedScore score={p.migrant} rank={p.migrantRank} format={formatCompact} />
                           </span>
                         )}
@@ -1333,7 +1434,7 @@ function AddWizard({
           )}
 
           {/* Footer: back, a short summary and the main button */}
-          <div className="flex shrink-0 items-center gap-3 border-t bg-muted/20 px-5 py-3">
+          <div className="flex shrink-0 items-center gap-2 border-t bg-muted/20 px-3 py-3 sm:gap-3 sm:px-5">
             {step !== "mode" ? (
               <Button variant="ghost" onClick={back} disabled={busy !== null}>
                 <ArrowLeft />
@@ -1344,7 +1445,7 @@ function AddWizard({
                 Cancel
               </Button>
             )}
-            <span className="flex-1 text-sm text-muted-foreground">
+            <span className="min-w-0 flex-1 text-xs text-muted-foreground sm:text-sm">
               {step === "pick" && picked.size > 0 && `${picked.size} picked · ${formatPower(pickedPower)} power in total`}
             </span>
             {primary && (

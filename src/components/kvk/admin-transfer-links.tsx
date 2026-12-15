@@ -75,15 +75,15 @@ export function LinksView({ links, canEdit, actions }: { links: ShareLink[] | nu
   const [editing, setEditing] = useState<Id<"transferLinks"> | null>(null);
   return (
     <>
-      <div className="flex shrink-0 flex-col gap-1 border-b px-5 py-4">
+      <div className="flex shrink-0 flex-col gap-1 border-b px-4 py-3 sm:px-5 sm:py-4">
         <DialogTitle className="text-lg">Share links</DialogTitle>
-        <DialogDescription>
+        <DialogDescription className="text-xs sm:text-sm">
           Make a link for one kingdom and send it to someone there, like their King or an R5. Pick which of their alliances to offer: we
           load the members from the game, and they search the names and add the players who want to move to us. Those arrive here as
           Interested for you to decide.
         </DialogDescription>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 sm:p-5">
         {canEdit && <NewLink actions={actions} />}
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Links</h3>
@@ -100,8 +100,8 @@ export function LinksView({ links, canEdit, actions }: { links: ShareLink[] | nu
                 const noMembers = l.memberCount === 0;
                 return (
                   <li key={l._id} className="flex flex-col gap-3 border-b px-3 py-3 text-sm last:border-b-0">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                      <span className="flex min-w-0 basis-full flex-col gap-0.5 sm:basis-0 sm:flex-1">
                         <span className="flex items-center gap-2">
                           <span className="font-mono font-medium">#{l.kingdom}</span>
                           {l.label && <span className="truncate">{l.label}</span>}
@@ -236,15 +236,17 @@ function SourcePicker({
       <div className="max-h-72 overflow-y-auto rounded-lg border">
         <Row checked={value.top} onClick={() => onChange({ ...value, top: !value.top })}>
           <Trophy className="size-4 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">Top 100 players of #{kingdom} by power</span>
-          <span className="text-xs text-muted-foreground">any alliance</span>
+          <span className="min-w-0 flex-1 truncate">
+            Top 100 <span className="hidden sm:inline">players of #{kingdom}</span> by power
+          </span>
+          <span className="hidden text-xs text-muted-foreground sm:inline">any alliance</span>
         </Row>
         {[...extra.map((tag) => ({ tag, name: "", members: 0, power: 0 })), ...alliances].map((a, i) => (
           <Row key={a.tag} checked={chosen.has(a.tag)} disabled={!chosen.has(a.tag) && atMax} onClick={() => toggle(a.tag)}>
-            <span className="w-5 text-right font-mono text-xs text-muted-foreground">{i < extra.length ? "" : i - extra.length + 1}</span>
+            <span className="hidden w-5 text-right font-mono text-xs text-muted-foreground sm:inline">{i < extra.length ? "" : i - extra.length + 1}</span>
             <AllianceTag alliance={a.tag} />
             <span className="min-w-0 flex-1 truncate">{a.name}</span>
-            {a.members > 0 && <span className="font-mono text-xs text-muted-foreground">{a.members} members</span>}
+            {a.members > 0 && <span className="hidden font-mono text-xs text-muted-foreground sm:inline">{a.members} members</span>}
             {a.power > 0 && <span className="w-14 text-right font-mono text-xs tabular-nums">{formatPower(a.power)}</span>}
           </Row>
         ))}
@@ -364,8 +366,8 @@ function NewLink({ actions }: { actions: LinkActions }) {
       {alliances !== null && (
         <>
           <SourcePicker kingdom={kid} alliances={alliances} value={sources} onChange={setSources} />
-          <div className="grid gap-3 sm:grid-cols-[1fr_7rem_9rem]">
-            <div className="flex flex-col gap-1.5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_7rem_9rem]">
+            <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
               <Label htmlFor="l-label">Who it&apos;s for</Label>
               <Input id="l-label" value={label} maxLength={60} placeholder="e.g. their King, R5 John" onChange={(e) => setLabel(e.target.value)} />
             </div>
@@ -395,7 +397,7 @@ function NewLink({ actions }: { actions: LinkActions }) {
       <ErrorLine error={error} />
 
       {alliances !== null && (
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
             {busy === "make"
               ? "Loading the members from the game…"
@@ -455,9 +457,9 @@ function EditMembers({ link, actions, onDone }: { link: ShareLink; actions: Link
         <SourcePicker kingdom={link.kingdom} alliances={alliances} value={sources} onChange={setSources} />
       )}
       <ErrorLine error={error} />
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-xs text-muted-foreground">Players already added stay. Loading again also updates power and names.</p>
-        <div className="flex gap-2">
+        <div className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" onClick={onDone}>
             Cancel
           </Button>
