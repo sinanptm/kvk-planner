@@ -3,7 +3,7 @@
 import { api } from "@convex/_generated/api";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { ArrowRightLeft, CalendarClock, Castle, Copy, Crown, Eye, EyeOff, KeyRound, Pencil, Plus, Shuffle, Trash2, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, CalendarClock, Castle, Copy, Crown, Eye, EyeOff, KeyRound, Pencil, Plus, Shuffle, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,12 +18,13 @@ import { accessLabel, useAdmin } from "./admin-frame";
 import { ConfirmButton } from "./confirm-button";
 
 export type AccessKey = NonNullable<FunctionReturnType<typeof api.kvk.access.list>>[number];
-type Area = "appointments" | "battle" | "transfer";
+type Area = "appointments" | "battle" | "transfer" | "nap";
 
 const AREAS: { key: Area; icon: LucideIcon; title: string; text: string }[] = [
   { key: "appointments", icon: CalendarClock, title: "Appointments", text: "Sign-ups, prep turns, players and what players see." },
   { key: "battle", icon: Castle, title: "Castle battle", text: "Teams, troop ratios and heroes." },
   { key: "transfer", icon: ArrowRightLeft, title: "Transfers", text: "Players moving into our kingdom." },
+  { key: "nap", icon: TriangleAlert, title: "Warnings", text: "Players warned for event spending." },
 ];
 
 export type AccessActions = {
@@ -151,7 +152,7 @@ function KeyCard({ item, actions }: { item: AccessKey; actions: AccessActions })
         {item.owner ? (
           <p className="text-xs text-muted-foreground">Can change everything and manage passwords.</p>
         ) : (
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             {AREAS.map(({ key, icon: AreaIcon, title, text }) => (
               <label key={key} className="flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5">
                 <AreaIcon className={cn("size-4 shrink-0", item[key] ? "text-success" : "text-muted-foreground")} />
@@ -277,7 +278,7 @@ function EditKey({
 function AddKey({ onAdd }: { onAdd: AccessActions["add"] }) {
   const [name, setName] = useState("");
   const [pw, setPw] = useState("");
-  const [areas, setAreas] = useState<Record<Area, boolean>>({ appointments: false, battle: false, transfer: false });
+  const [areas, setAreas] = useState<Record<Area, boolean>>({ appointments: false, battle: false, transfer: false, nap: false });
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -288,7 +289,7 @@ function AddKey({ onAdd }: { onAdd: AccessActions["add"] }) {
       toast.success(`"${name.trim()}" added.`);
       setName("");
       setPw("");
-      setAreas({ appointments: false, battle: false, transfer: false });
+      setAreas({ appointments: false, battle: false, transfer: false, nap: false });
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {

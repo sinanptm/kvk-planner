@@ -22,6 +22,9 @@ export const transferStatus = v.union(
   v.literal("rejected"),
 );
 
+// Steps for spending too much on an event: 1st warning, 2nd warning, attack, removed from the NAP.
+export const napStep = v.union(v.literal(1), v.literal(2), v.literal(3), v.literal(4));
+
 export const ratioValidator = v.object({ infantry: v.number(), cavalry: v.number(), archer: v.number() });
 
 export default defineSchema({
@@ -152,6 +155,8 @@ export default defineSchema({
     battle: v.boolean(),
     // May change the kingdom transfer list. Optional so passwords saved before it existed stay valid.
     transfer: v.optional(v.boolean()),
+    // May change the warnings for event spending. Optional for the same reason.
+    nap: v.optional(v.boolean()),
   })
     .index("by_password", ["password"])
     .index("by_owner", ["owner"]),
@@ -258,4 +263,14 @@ export default defineSchema({
     normalSlots: v.number(),
     specialSlots: v.number(),
   }),
+
+  // Players warned for spending more than allowed on events (see kvk/nap.ts).
+  napPlayers: defineTable({
+    gameId: v.string(),
+    name: v.string(),
+    alliance: v.optional(v.string()),
+    step: napStep,
+    // When the step last changed.
+    changedAt: v.number(),
+  }).index("by_gameId", ["gameId"]),
 });

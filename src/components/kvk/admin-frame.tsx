@@ -17,6 +17,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Swords,
+  TriangleAlert,
   UserRoundCog,
   type LucideIcon,
 } from "lucide-react";
@@ -119,6 +120,13 @@ const NAV: { group: string; items: NavItem[] }[] = [
         title: "Kingdom transfer",
         description: "Players moving into our kingdom: power, server, invite and status.",
       },
+      {
+        href: "/admin/warnings",
+        label: "Warnings",
+        icon: TriangleAlert,
+        title: "Warnings",
+        description: "Players who spent more than allowed on events.",
+      },
     ],
   },
   {
@@ -151,8 +159,9 @@ export function accessLabel(access: Dashboard["access"]) {
     access.appointments && "Appointments",
     access.battle && "Castle battle",
     access.transfer && "Transfers",
+    access.nap && "Warnings",
   ].filter(Boolean);
-  if (areas.length === 3) return "Can edit all";
+  if (areas.length === 4) return "Can edit all";
   return areas.length ? areas.join(", ") : "View only";
 }
 

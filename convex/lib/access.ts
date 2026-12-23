@@ -4,26 +4,27 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 
 // Who a password belongs to and what it may change. The main admin can change everything and manages
 // the passwords. Other passwords can always look at everything; each one may also change appointment
-// things (sign-ups, prep turns, players), castle battle things (teams, heroes) and/or the kingdom transfer list.
+// things (sign-ups, prep turns, players), castle battle things (teams, heroes), the kingdom transfer list and/or the warnings.
 export type Access = {
   name: string;
   owner: boolean;
   appointments: boolean;
   battle: boolean;
   transfer: boolean;
+  nap: boolean;
 };
 
 // What a change needs: one of these areas (the main admin has all of them).
-export type Area = "appointments" | "battle" | "transfer" | "owner";
+export type Area = "appointments" | "battle" | "transfer" | "nap" | "owner";
 
 const OWNER_NAME = "Main admin";
 const VIEWER_NAME = "View only";
 export const MAX_KEYS = 30;
 
-const toAccess = (row: Pick<Doc<"adminKeys">, "name" | "owner" | "appointments" | "battle" | "transfer">): Access =>
+const toAccess = (row: Pick<Doc<"adminKeys">, "name" | "owner" | "appointments" | "battle" | "transfer" | "nap">): Access =>
   row.owner
-    ? { name: row.name, owner: true, appointments: true, battle: true, transfer: true }
-    : { name: row.name, owner: false, appointments: row.appointments, battle: row.battle, transfer: row.transfer ?? false };
+    ? { name: row.name, owner: true, appointments: true, battle: true, transfer: true, nap: true }
+    : { name: row.name, owner: false, appointments: row.appointments, battle: row.battle, transfer: row.transfer ?? false, nap: row.nap ?? false };
 
 export const ownerRow = (ctx: QueryCtx) =>
   ctx.db
@@ -37,9 +38,9 @@ export function envKeys() {
   const keys: Omit<Doc<"adminKeys">, "_id" | "_creationTime">[] = [];
   const admin = process.env.ADMIN_PASSWORD;
   const viewer = process.env.VIEWER_PASSWORD;
-  if (admin) keys.push({ name: OWNER_NAME, password: admin, owner: true, appointments: true, battle: true, transfer: true });
+  if (admin) keys.push({ name: OWNER_NAME, password: admin, owner: true, appointments: true, battle: true, transfer: true, nap: true });
   if (viewer && viewer !== admin)
-    keys.push({ name: VIEWER_NAME, password: viewer, owner: false, appointments: false, battle: false, transfer: false });
+    keys.push({ name: VIEWER_NAME, password: viewer, owner: false, appointments: false, battle: false, transfer: false, nap: false });
   return keys;
 }
 
@@ -60,6 +61,7 @@ const AREA_TEXT: Record<Area, string> = {
   appointments: "appointments (sign-ups, prep turns and players)",
   battle: "the castle battle (teams and heroes)",
   transfer: "the kingdom transfer list",
+  nap: "the warnings",
   owner: "passwords and access",
 };
 
