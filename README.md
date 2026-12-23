@@ -33,6 +33,10 @@ pnpm convex env set ADMIN_PASSWORD 'your-password'
 
 ## Deploying (Vercel)
 
+Every push to `main` updates the website and the production Convex functions together. Local work uses the dev deployment.
+
+One-time setup:
+
 1. In the Convex dashboard, generate a Production deploy key and add it to Vercel as `CONVEX_DEPLOY_KEY`.
 2. Set the Vercel build command to `pnpm convex deploy --cmd 'pnpm build'`.
 3. `pnpm convex env set --prod ADMIN_PASSWORD 'your-password'`.
