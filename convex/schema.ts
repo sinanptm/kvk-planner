@@ -187,7 +187,7 @@ export default defineSchema({
     mysticRank: v.optional(v.number()),
     migrant: v.optional(v.number()),
     migrantRank: v.optional(v.number()),
-    // The alliance they will join here.
+    // The alliance they will join here. No longer shown or asked for; old players may have it.
     toAlliance: v.optional(v.string()),
     // Missing means decided by the power cap: over it needs a special invite.
     invite: v.optional(transferInvite),

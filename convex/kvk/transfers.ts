@@ -52,6 +52,7 @@ const detailFields = {
   fromAlliance: v.optional(v.string()),
   power: v.optional(v.number()),
   tcLevel: v.optional(v.number()),
+  // No longer asked for; still accepted from pages opened before it was removed.
   toAlliance: v.optional(v.string()),
   contact: v.optional(v.string()),
   notes: v.optional(v.string()),
@@ -118,6 +119,46 @@ export const remove = mutation({
     await requireAccess(ctx, password, "transfer");
     const row = await getRow(ctx, id);
     await ctx.db.delete("transfers", row._id);
+  },
+});
+
+// Players ticked on the page. Ones removed meanwhile by another admin are skipped.
+async function getPicked(ctx: MutationCtx, ids: string[]) {
+  if (ids.length > MAX_TRANSFERS) throw new ConvexError(`Pick at most ${MAX_TRANSFERS} players.`);
+  const keys = new Set(ids.map((id) => ctx.db.normalizeId("transfers", id)).filter((key) => key !== null));
+  const rows = await Promise.all([...keys].map((key) => ctx.db.get("transfers", key)));
+  return rows.filter((row) => row !== null);
+}
+
+// The same change for many players at once. Returns how many were changed.
+export const updateMany = mutation({
+  args: {
+    password: v.string(),
+    ids: v.array(v.string()),
+    status: v.optional(transferStatus),
+    // Null goes back to deciding by the power cap.
+    invite: v.optional(v.union(transferInvite, v.null())),
+  },
+  returns: v.number(),
+  handler: async (ctx, { password, ids, status, invite }) => {
+    await requireAccess(ctx, password, "transfer");
+    const patch: Partial<Doc<"transfers">> = {};
+    if (status !== undefined) patch.status = status;
+    if (invite !== undefined) patch.invite = invite ?? undefined;
+    const rows = await getPicked(ctx, ids);
+    for (const row of rows) await ctx.db.patch("transfers", row._id, patch);
+    return rows.length;
+  },
+});
+
+export const removeMany = mutation({
+  args: { password: v.string(), ids: v.array(v.string()) },
+  returns: v.number(),
+  handler: async (ctx, { password, ids }) => {
+    await requireAccess(ctx, password, "transfer");
+    const rows = await getPicked(ctx, ids);
+    for (const row of rows) await ctx.db.delete("transfers", row._id);
+    return rows.length;
   },
 });
 

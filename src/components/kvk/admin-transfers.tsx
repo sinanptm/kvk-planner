@@ -14,6 +14,7 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { AlertTriangle, ArrowLeft, Castle, Check, Copy, Globe, Hash, Link2, Pencil, Plus, RefreshCw, Search, Star, Trash2, UserPlus, X, type LucideIcon } from "lucide-react";
+import { parseAsArrayOf, parseAsInteger, useQueryState } from "nuqs";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
@@ -34,7 +35,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { copyText, errorMessage } from "@/lib/client";
-import { ALLIANCES, KINGDOM_ID, tcLabel } from "@/lib/kvk";
+import { KINGDOM_ID, tcLabel } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-frame";
 import { AllianceTag } from "./alliance-tag";
@@ -45,22 +46,24 @@ import { PasswordExpired } from "./password-expired";
 type Row = Doc<"transfers">;
 type Settings = { powerCap: number; normalSlots: number; specialSlots: number };
 
-const STATUS: Record<TransferStatus, { label: string; tone: string }> = {
-  interested: { label: "Interested", tone: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
-  approved: { label: "Approved", tone: "bg-violet-500/15 text-violet-300 border-violet-500/30" },
-  invited: { label: "Invite sent", tone: "bg-warning/15 text-warning border-warning/30" },
-  transferred: { label: "Transferred", tone: "bg-success/15 text-success border-success/30" },
-  rejected: { label: "Rejected", tone: "bg-destructive/15 text-destructive border-destructive/30" },
+const STATUS: Record<TransferStatus, { label: string; tone: string; dot: string }> = {
+  interested: { label: "Interested", tone: "bg-sky-500/15 text-sky-300 border-sky-500/30", dot: "bg-sky-400" },
+  approved: { label: "Approved", tone: "bg-violet-500/15 text-violet-300 border-violet-500/30", dot: "bg-violet-400" },
+  invited: { label: "Invite sent", tone: "bg-warning/15 text-warning border-warning/30", dot: "bg-warning" },
+  transferred: { label: "Transferred", tone: "bg-success/15 text-success border-success/30", dot: "bg-success" },
+  rejected: { label: "Rejected", tone: "bg-destructive/15 text-destructive border-destructive/30", dot: "bg-destructive" },
 };
 
-const UNIQUE_ALLIANCES = [...new Set(ALLIANCES)];
+// The server a player comes from; 0 while it isn't known.
+const serverOf = (p: Row) => p.fromKingdom ?? 0;
+const serverLabel = (server: number) => (server ? `#${server}` : "Unknown");
 
 // Power, as a badge when it's above HIGH_POWER (195M).
 function PowerValue({ power, className }: { power: number | undefined; className?: string }) {
   if ((power ?? 0) > HIGH_POWER)
     return (
       <span
-        className="inline-flex items-center rounded-md border border-violet-400/40 bg-violet-500/20 px-1.5 py-0.5 font-mono font-semibold text-violet-200 tabular-nums"
+        className="inline-flex items-center rounded-md border border-violet-400/40 bg-violet-500/20 px-1.5 py-0.5 font-semibold text-violet-200 tabular-nums"
         title="Over 195M power"
       >
         {formatPower(power)}
@@ -121,26 +124,69 @@ function TransferBoard({
   const [refreshing, setRefreshing] = useState<string | null>(null);
 
   const used = invitesUsed(players, settings.powerCap);
-  const counts = useMemo(() => {
-    const c = Object.fromEntries(TRANSFER_STATUSES.map((s) => [s, 0])) as Record<TransferStatus, number>;
-    for (const p of players) c[p.status]++;
-    return c;
+  const counts = useMemo(() => countStatuses(players), [players]);
+
+  // Every server on the list, biggest group first.
+  const servers = useMemo(() => {
+    const byServer = new Map<number, ServerSummary>();
+    for (const p of players) {
+      const server = serverOf(p);
+      const s = byServer.get(server) ?? { server, players: 0, power: 0 };
+      s.players++;
+      s.power += p.power ?? 0;
+      byServer.set(server, s);
+    }
+    return [...byServer.values()].sort((a, b) => b.players - a.players || b.power - a.power || a.server - b.server);
   }, [players]);
+  // Servers picked in the filter, kept in the URL. None picked means all of them.
+  const [serverParam, setServerParam] = useQueryState("server", parseAsArrayOf(parseAsInteger).withDefault([]));
+  const picked = useMemo(() => serverParam.filter((n) => servers.some((s) => s.server === n)), [serverParam, servers]);
+  const toggleServer = (server: number) => {
+    const next = picked.includes(server) ? picked.filter((n) => n !== server) : [...picked, server];
+    void setServerParam(next.length ? next : null);
+  };
+  const onServers = useMemo(
+    () => (picked.length ? players.filter((p) => picked.includes(serverOf(p))) : players),
+    [players, picked],
+  );
+  // The status filters count only the picked servers.
+  const chipCounts = useMemo(() => countStatuses(onServers), [onServers]);
 
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return players
+    return onServers
       .filter((p) => filter === "all" || p.status === filter)
       .filter((p) => {
         if (words.length === 0) return true;
-        const hay = [p.name, p.gameId, p.fromAlliance, p.toAlliance, p.fromKingdom && `#${p.fromKingdom}`, p.fromKingdom, p.notes, p.contact]
+        const hay = [p.name, p.gameId, p.fromAlliance, p.fromKingdom && `#${p.fromKingdom}`, p.fromKingdom, p.notes, p.contact]
           .filter(Boolean)
           .join(" ")
           .toLowerCase();
         return words.every((w) => hay.includes(w));
       })
       .sort((a, b) => (b.power ?? 0) - (a.power ?? 0) || a.name.localeCompare(b.name));
-  }, [players, filter, query]);
+  }, [onServers, filter, query]);
+
+  // Players ticked for a bulk change. Kept while filters change, so they can be collected from several searches.
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const selected = useMemo(() => players.filter((p) => ticked.has(p._id)), [players, ticked]);
+  const shownTicked = shown.filter((p) => ticked.has(p._id)).length;
+  const tick = (ids: string[], on: boolean) =>
+    setTicked((old) => {
+      const next = new Set(old);
+      for (const id of ids) if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const tickAll = (
+    <Tick
+      label={`Select all ${shown.length} shown players`}
+      checked={shown.length > 0 && shownTicked === shown.length}
+      some={shownTicked > 0}
+      disabled={shown.length === 0}
+      onChange={(on) => tick(shown.map((p) => p._id), on)}
+    />
+  );
 
   const run = async (fn: () => Promise<unknown>, done?: string) => {
     try {
@@ -216,17 +262,22 @@ function TransferBoard({
   const hasMigrant = players.some((p) => p.migrant);
 
   // Which share link brought the player, and whether they're already in our kingdom.
-  const originNotes = (p: Row) => (
-    <>
-      {(p.linkId || p.submittedBy) && (
-        <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Sent through a share link">
-          <Link2 className="size-3" />
-          {(p.linkId && linkLabel.get(p.linkId)) ?? p.submittedBy ?? "Share link"}
-        </span>
-      )}
-      {p.fromKingdom === KINGDOM_ID && p.status !== "transferred" && <span className="text-xs text-success">Now in our kingdom</span>}
-    </>
-  );
+  const originNotes = (p: Row) => {
+    const label = (p.linkId && linkLabel.get(p.linkId)) ?? p.submittedBy ?? "Share link";
+    // A link without a name is labelled with its server, which is already shown next to it.
+    const repeats = label === `#${p.fromKingdom}`;
+    return (
+      <>
+        {(p.linkId || p.submittedBy) && !repeats && (
+          <span className="flex items-center gap-1 text-xs text-muted-foreground" title="Sent through a share link">
+            <Link2 className="size-3" />
+            {label}
+          </span>
+        )}
+        {p.fromKingdom === KINGDOM_ID && p.status !== "transferred" && <span className="text-xs text-success">Now in our kingdom</span>}
+      </>
+    );
+  };
 
   const rowActions = (p: Row) =>
     canEdit && (
@@ -284,199 +335,248 @@ function TransferBoard({
 
   return (
     <div className="flex flex-col gap-4">
-      <LimitCards password={password} canEdit={canEdit} settings={settings} used={used} counts={counts} total={players.length} />
+      <LimitCards password={password} canEdit={canEdit} settings={settings} used={used} counts={counts} total={players.length} servers={servers} />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-auto sm:max-w-xs sm:min-w-52 sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search name, ID, kingdom, notes"
-            className="pl-8"
-          />
-        </div>
-        <div className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>*]:shrink-0">
-          <FilterChip on={filter === "all"} onClick={() => setFilter("all")} label="All" count={players.length} />
-          {TRANSFER_STATUSES.map((s) => (
-            <FilterChip key={s} on={filter === s} onClick={() => setFilter(s)} label={STATUS[s].label} count={counts[s]} />
-          ))}
-        </div>
-        <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
-          {canEdit && players.length > 0 && (
-            <Button
-              variant="outline"
-              title="Update everyone's power, TC level, Mystic, kingdom and alliance from the game"
-              disabled={refreshing !== null}
-              onClick={() => void refreshAll()}
-            >
-              <RefreshCw className={cn(refreshing === "all" && "animate-spin")} />
-              {refreshing === "all" ? "Refreshing…" : "Refresh stats"}
-            </Button>
-          )}
-          <Button variant="outline" onClick={() => setSharing(true)}>
-            <Link2 />
-            Share links
-          </Button>
-          {canEdit && (
-            <Button onClick={() => setAdding(true)}>
-              <UserPlus />
-              Add player
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {players.length === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No players yet. {canEdit ? "Press Add player and enter their game ID." : "Admins who can edit transfers can add them."}
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-        <div className="flex flex-col gap-2 md:hidden">
-          {shown.map((p) => {
-            const overCap = settings.powerCap > 0 && (p.power ?? 0) > settings.powerCap;
-            const { invite, status } = pickers(p, "w-full");
-            const notes = [p.contact, p.notes].filter(Boolean).join(" · ");
-            return (
-              <Card key={p._id} size="sm" className="gap-0 py-0">
-                <div className="flex flex-col gap-2.5 p-3">
-                  <div className="flex items-start gap-2">
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="truncate font-medium">{p.name}</span>
-                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                        <button
-                          type="button"
-                          onClick={() => void copyText(p.gameId, "ID copied")}
-                          className="flex items-center gap-1 font-mono hover:text-foreground"
-                        >
-                          {p.gameId}
-                          <Copy className="size-3" />
-                        </button>
-                        <span className="flex items-center gap-1.5">
-                          <span className="font-mono text-foreground/80">{p.fromKingdom ? `#${p.fromKingdom}` : "—"}</span>
-                          {p.fromAlliance && <AllianceTag alliance={p.fromAlliance} />}
-                        </span>
-                      </span>
-                      {originNotes(p)}
-                    </div>
-                    <div className="-mt-1 -mr-1 shrink-0">{rowActions(p)}</div>
-                  </div>
-                  <dl className="grid grid-cols-[auto_1fr_1fr_auto] gap-3 rounded-lg bg-muted/40 px-2.5 py-2 text-xs [&_dd>span]:items-start">
-                    <div className="flex flex-col gap-1">
-                      <dt className="text-muted-foreground">Power</dt>
-                      <dd className="flex flex-col items-start gap-0.5 font-mono text-sm tabular-nums">
-                        <PowerValue power={p.power} className={cn(overCap && "text-warning")} />
-                        <span className="text-[11px] text-muted-foreground">{p.tcLevel ? tcLabel(p.tcLevel) : "—"}</span>
-                      </dd>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <dt className="text-muted-foreground">Mystic</dt>
-                      <dd>
-                        <RankedScore score={p.mystic} rank={p.mysticRank} format={formatScore} />
-                      </dd>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <dt className="text-muted-foreground">Migrant</dt>
-                      <dd>
-                        <RankedScore score={p.migrant} rank={p.migrantRank} format={formatCompact} />
-                      </dd>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <dt className="text-muted-foreground">Joins</dt>
-                      <dd>{p.toAlliance ? <AllianceTag alliance={p.toAlliance} /> : <span className="text-muted-foreground">—</span>}</dd>
-                    </div>
-                  </dl>
-                  {notes && <p className="text-xs text-muted-foreground">{notes}</p>}
-                  <div className="grid grid-cols-2 gap-2">
-                    {status}
-                    {invite}
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-          {shown.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Nobody matches.</p>}
-        </div>
-        <Card className="hidden py-0 md:flex">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Player</TableHead>
-                <TableHead>From</TableHead>
-                <TableHead className="text-right">Power</TableHead>
-                <TableHead>Level</TableHead>
-                <TableHead className="text-right">Mystic Trial</TableHead>
-                {hasMigrant && <TableHead className="text-right">Migrant</TableHead>}
-                <TableHead>Joins</TableHead>
-                <TableHead>Invite</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Notes</TableHead>
-                <TableHead className="w-px" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((p) => {
-                const overCap = settings.powerCap > 0 && (p.power ?? 0) > settings.powerCap;
-                return (
-                  <TableRow key={p._id}>
-                    <TableCell>
-                      <div className="flex flex-col">
-                        <span className="font-medium">{p.name}</span>
-                        <button
-                          type="button"
-                          onClick={() => void copyText(p.gameId, "ID copied")}
-                          className="flex items-center gap-1 self-start font-mono text-xs text-muted-foreground hover:text-foreground"
-                        >
-                          {p.gameId}
-                          <Copy className="size-3" />
-                        </button>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-sm">{p.fromKingdom ? `#${p.fromKingdom}` : "—"}</span>
-                        {p.fromAlliance && <AllianceTag alliance={p.fromAlliance} />}
-                      </div>
-                      {originNotes(p)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      <PowerValue power={p.power} className={cn(overCap && "text-warning")} />
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{p.tcLevel ? tcLabel(p.tcLevel) : "—"}</TableCell>
-                    <TableCell className="text-right">
-                      <RankedScore score={p.mystic} rank={p.mysticRank} format={formatScore} />
-                    </TableCell>
-                    {hasMigrant && (
-                      <TableCell className="text-right">
-                        <RankedScore score={p.migrant} rank={p.migrantRank} format={formatCompact} />
-                      </TableCell>
-                    )}
-                    <TableCell>{p.toAlliance ? <AllianceTag alliance={p.toAlliance} /> : <span className="text-muted-foreground">—</span>}</TableCell>
-                    <TableCell>{pickers(p).invite}</TableCell>
-                    <TableCell>{pickers(p).status}</TableCell>
-                    <TableCell className="max-w-56">
-                      <p className="truncate text-xs text-muted-foreground" title={[p.contact, p.notes].filter(Boolean).join(" · ")}>
-                        {[p.contact, p.notes].filter(Boolean).join(" · ") || "—"}
-                      </p>
-                    </TableCell>
-                    <TableCell>{rowActions(p)}</TableCell>
-                  </TableRow>
-                );
-              })}
-              {shown.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={hasMigrant ? 11 : 10} className="py-8 text-center text-sm text-muted-foreground">
-                    Nobody matches.
-                  </TableCell>
-                </TableRow>
+      <section
+        aria-label="Players"
+        className="flex flex-col gap-3 md:gap-0 md:overflow-hidden md:rounded-xl md:bg-card md:ring-1 md:ring-foreground/10"
+      >
+        <div className="flex flex-col gap-3 md:border-b md:p-3">
+          <div className="flex flex-col-reverse gap-3 lg:flex-row lg:items-start lg:justify-between">
+            <ServerFilter
+              servers={servers}
+              picked={picked}
+              total={players.length}
+              onToggle={toggleServer}
+              onClear={() => void setServerParam(null)}
+            />
+            <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
+              {canEdit && (
+                <Button className="col-span-2 sm:order-last" onClick={() => setAdding(true)}>
+                  <UserPlus />
+                  Add player
+                </Button>
               )}
-            </TableBody>
-          </Table>
-        </Card>
-        </>
+              {canEdit && players.length > 0 && (
+                <Button
+                  variant="outline"
+                  title="Update everyone's power, TC level, Mystic, kingdom and alliance from the game"
+                  disabled={refreshing !== null}
+                  onClick={() => void refreshAll()}
+                >
+                  <RefreshCw className={cn(refreshing === "all" && "animate-spin")} />
+                  {refreshing === "all" ? "Refreshing…" : "Refresh stats"}
+                </Button>
+              )}
+              <Button variant="outline" onClick={() => setSharing(true)}>
+                <Link2 />
+                Share links
+              </Button>
+            </div>
+          </div>
+          {players.length > 0 && (
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <div
+                role="group"
+                aria-label="Filter by status"
+                className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0 [&>*]:shrink-0"
+              >
+                <FilterChip on={filter === "all"} onClick={() => setFilter("all")} label="Any status" count={onServers.length} />
+                {TRANSFER_STATUSES.map((s) => (
+                  <FilterChip
+                    key={s}
+                    on={filter === s}
+                    onClick={() => setFilter(s)}
+                    label={STATUS[s].label}
+                    count={chipCounts[s]}
+                    dot={STATUS[s].dot}
+                  />
+                ))}
+              </div>
+              <div className="relative w-full xl:w-56 2xl:w-72">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search name, ID, server, notes"
+                  aria-label="Search players"
+                  className="pl-8"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+        <p aria-live="polite" className="sr-only">
+          Showing {shown.length} of {players.length} players
+        </p>
+
+        {players.length === 0 ? (
+          <Card className="border-dashed md:rounded-none md:ring-0">
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              No players yet. {canEdit ? "Press Add player and enter their game ID." : "Admins who can edit transfers can add them."}
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+          <div className="flex flex-col gap-2 md:hidden">
+            <div className="flex items-center gap-2 px-3 text-sm text-muted-foreground">
+              {canEdit && tickAll}
+              {canEdit ? "Select all" : "Showing"} {shown.length} {shown.length === 1 ? "player" : "players"}
+            </div>
+            {shown.map((p) => {
+              const overCap = settings.powerCap > 0 && (p.power ?? 0) > settings.powerCap;
+              const { invite, status } = pickers(p, "w-full");
+              const notes = [p.contact, p.notes].filter(Boolean).join(" · ");
+              return (
+                <Card key={p._id} size="sm" className={cn("gap-0 py-0", ticked.has(p._id) && "ring-foreground/40")}>
+                  <div className="flex flex-col gap-2.5 p-3">
+                    <div className="flex items-start gap-2">
+                      {canEdit && (
+                        <Tick
+                          className="mt-1"
+                          label={`Select ${p.name}`}
+                          checked={ticked.has(p._id)}
+                          onChange={(on) => tick([p._id], on)}
+                        />
+                      )}
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="truncate text-base font-semibold">{p.name}</span>
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <button
+                            type="button"
+                            onClick={() => void copyText(p.gameId, "ID copied")}
+                            className="flex items-center gap-1 font-mono hover:text-foreground"
+                          >
+                            {p.gameId}
+                            <Copy className="size-3" />
+                          </button>
+                          <span className="flex items-center gap-1.5">
+                            <span className="text-sm font-semibold text-foreground tabular-nums">{p.fromKingdom ? `#${p.fromKingdom}` : "—"}</span>
+                            {p.fromAlliance && <AllianceTag alliance={p.fromAlliance} />}
+                          </span>
+                        </span>
+                        {originNotes(p)}
+                      </div>
+                      <div className="-mt-1 -mr-1 shrink-0">{rowActions(p)}</div>
+                    </div>
+                    <dl className="grid grid-cols-3 gap-3 rounded-lg bg-muted/40 px-2.5 py-2 text-xs [&_dd>span]:items-start">
+                      <div className="flex flex-col gap-1">
+                        <dt className="text-muted-foreground">Power</dt>
+                        <dd className="flex flex-col items-start gap-0.5 text-base font-semibold tabular-nums">
+                          <PowerValue power={p.power} className={cn(overCap && "text-warning")} />
+                          <span className="text-xs font-normal text-muted-foreground">{p.tcLevel ? tcLabel(p.tcLevel) : "—"}</span>
+                        </dd>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <dt className="text-muted-foreground">Mystic</dt>
+                        <dd>
+                          <RankedScore score={p.mystic} rank={p.mysticRank} format={formatScore} />
+                        </dd>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <dt className="text-muted-foreground">Migrant</dt>
+                        <dd>
+                          <RankedScore score={p.migrant} rank={p.migrantRank} format={formatCompact} />
+                        </dd>
+                      </div>
+                    </dl>
+                    {notes && <p className="text-xs text-muted-foreground">{notes}</p>}
+                    <div className="grid grid-cols-2 gap-2">
+                      {status}
+                      {invite}
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+            {shown.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">Nobody matches.</p>}
+          </div>
+          <div className="hidden md:block">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {canEdit && <TableHead className="w-px pl-3">{tickAll}</TableHead>}
+                  <TableHead>Player</TableHead>
+                  <TableHead>Server</TableHead>
+                  <TableHead className="text-right">Power</TableHead>
+                  <TableHead className="pl-4">Level</TableHead>
+                  <TableHead className="text-right">Mystic Trial</TableHead>
+                  {hasMigrant && <TableHead className="text-right">Migrant</TableHead>}
+                  <TableHead className="pl-6">Invite</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Notes</TableHead>
+                  <TableHead className="w-px" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((p) => {
+                  const overCap = settings.powerCap > 0 && (p.power ?? 0) > settings.powerCap;
+                  return (
+                    <TableRow key={p._id} className={cn(ticked.has(p._id) && "bg-foreground/5 hover:bg-foreground/8")}>
+                      {canEdit && (
+                        <TableCell className="pl-3">
+                          <Tick label={`Select ${p.name}`} checked={ticked.has(p._id)} onChange={(on) => tick([p._id], on)} />
+                        </TableCell>
+                      )}
+                      <TableCell>
+                        <div className="flex flex-col">
+                          <span className="text-base font-semibold">{p.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => void copyText(p.gameId, "ID copied")}
+                            className="flex items-center gap-1 self-start font-mono text-xs text-muted-foreground hover:text-foreground"
+                          >
+                            {p.gameId}
+                            <Copy className="size-3" />
+                          </button>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-base font-semibold tabular-nums">{p.fromKingdom ? `#${p.fromKingdom}` : "—"}</span>
+                          {p.fromAlliance && <AllianceTag alliance={p.fromAlliance} />}
+                        </div>
+                        {originNotes(p)}
+                      </TableCell>
+                      <TableCell className="text-right text-base font-semibold tabular-nums">
+                        <PowerValue power={p.power} className={cn(overCap && "text-warning")} />
+                      </TableCell>
+                      <TableCell className="pl-4 text-sm font-medium">{p.tcLevel ? tcLabel(p.tcLevel) : "—"}</TableCell>
+                      <TableCell className="text-right">
+                        <RankedScore score={p.mystic} rank={p.mysticRank} format={formatScore} />
+                      </TableCell>
+                      {hasMigrant && (
+                        <TableCell className="text-right">
+                          <RankedScore score={p.migrant} rank={p.migrantRank} format={formatCompact} />
+                        </TableCell>
+                      )}
+                      <TableCell className="pl-6">{pickers(p).invite}</TableCell>
+                      <TableCell>{pickers(p).status}</TableCell>
+                      <TableCell className="max-w-56">
+                        <p className="truncate text-xs text-muted-foreground" title={[p.contact, p.notes].filter(Boolean).join(" · ")}>
+                          {[p.contact, p.notes].filter(Boolean).join(" · ") || "—"}
+                        </p>
+                      </TableCell>
+                      <TableCell>{rowActions(p)}</TableCell>
+                    </TableRow>
+                  );
+                })}
+                {shown.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={11} className="py-8 text-center text-sm text-muted-foreground">
+                      Nobody matches.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          </>
+        )}
+      </section>
+
+      {canEdit && selected.length > 0 && (
+        <BulkBar password={password} selected={selected} hidden={selected.length - shownTicked} onClear={() => setTicked(new Set())} />
       )}
 
       {canEdit && (
@@ -501,20 +601,233 @@ function TransferBoard({
   );
 }
 
-function FilterChip({ on, onClick, label, count }: { on: boolean; onClick: () => void; label: string; count: number }) {
+function countStatuses(players: Row[]) {
+  const c = Object.fromEntries(TRANSFER_STATUSES.map((s) => [s, 0])) as Record<TransferStatus, number>;
+  for (const p of players) c[p.status]++;
+  return c;
+}
+
+// ---- Server filter ----
+
+type ServerSummary = { server: number; players: number; power: number };
+
+// One button per server with its player count and total power. Several can be picked together.
+function ServerFilter({
+  servers,
+  picked,
+  total,
+  onToggle,
+  onClear,
+}: {
+  servers: ServerSummary[];
+  picked: number[];
+  total: number;
+  onToggle: (server: number) => void;
+  onClear: () => void;
+}) {
+  if (total === 0) return <span />;
+  return (
+    <div role="group" aria-label="Filter by server" className="flex flex-wrap gap-1.5">
+      <ServerButton on={picked.length === 0} onClick={onClear} label="All servers" players={total} />
+      {servers.map((s) => (
+        <ServerButton
+          key={s.server}
+          on={picked.includes(s.server)}
+          onClick={() => onToggle(s.server)}
+          label={serverLabel(s.server)}
+          players={s.players}
+          power={s.power}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ServerButton({
+  on,
+  onClick,
+  label,
+  players,
+  power,
+}: {
+  on: boolean;
+  onClick: () => void;
+  label: string;
+  players: number;
+  power?: number;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      aria-label={`${label}: ${players} ${players === 1 ? "player" : "players"}${power ? `, ${formatPower(power)} power` : ""}`}
+      title={power ? `${formatPower(power)} total power` : undefined}
+      className={cn(
+        "flex h-9 items-center gap-2 rounded-lg border pr-1.5 pl-3 text-sm font-semibold tabular-nums transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        on ? "border-foreground bg-foreground text-background" : "hover:bg-foreground/5",
+      )}
+    >
+      {label}
+      {!!power && <span className={cn("text-xs font-normal", on ? "text-background/70" : "text-muted-foreground")}>{formatPower(power)}</span>}
+      <span className={cn("min-w-6 rounded-md px-1.5 py-0.5 text-center", on ? "bg-background/15" : "bg-foreground/10")}>{players}</span>
+    </button>
+  );
+}
+
+function FilterChip({ on, onClick, label, count, dot }: { on: boolean; onClick: () => void; label: string; count: number; dot?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={on}
       className={cn(
-        "flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm",
-        on ? "border-primary/50 bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-white/5 hover:text-foreground",
+        "flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50",
+        on ? "bg-foreground/10 text-foreground" : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
       )}
     >
+      {dot && <span className={cn("size-2 rounded-full", dot, count === 0 && "opacity-40")} />}
       {label}
-      <span className="font-mono text-[11px] text-muted-foreground">{count}</span>
+      <span className={cn("font-semibold tabular-nums", count > 0 && "text-foreground")}>{count}</span>
     </button>
+  );
+}
+
+// ---- Selecting players and changing them together ----
+
+function Tick({
+  label,
+  checked,
+  some,
+  disabled,
+  onChange,
+  className,
+}: {
+  label: string;
+  checked: boolean;
+  // Some but not all, for the select-all box.
+  some?: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+  className?: string;
+}) {
+  return (
+    // The padding makes the box easier to hit on phones.
+    <label className={cn("-m-2 flex cursor-pointer p-2", className)}>
+      <input
+        type="checkbox"
+        aria-label={label}
+        className="size-4 cursor-pointer accent-primary"
+        checked={checked}
+        disabled={disabled}
+        ref={(el) => {
+          if (el) el.indeterminate = !!some && !checked;
+        }}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
+  );
+}
+
+function BulkBar({ password, selected, hidden, onClear }: { password: string; selected: Row[]; hidden: number; onClear: () => void }) {
+  const updateMany = useMutation(api.kvk.transfers.updateMany);
+  const removeMany = useMutation(api.kvk.transfers.removeMany);
+  const [busy, setBusy] = useState(false);
+  const ids = selected.map((p) => p._id);
+  const people = (n: number) => `${n} ${n === 1 ? "player" : "players"}`;
+
+  const run = async (fn: () => Promise<number>, done: string) => {
+    setBusy(true);
+    try {
+      toast.success(`${people(await fn())} ${done}`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      role="region"
+      aria-label="Change selected players"
+      className="sticky bottom-4 z-20 mx-auto flex w-full flex-col gap-2 rounded-xl border border-foreground/15 bg-popover p-2 shadow-2xl shadow-black/60 sm:w-auto sm:flex-row sm:items-center"
+    >
+      <div className="flex items-center gap-1 pl-2 text-sm sm:pr-2">
+        <span aria-live="polite">
+          <span className="font-semibold tabular-nums">{selected.length}</span> selected
+          {hidden > 0 && <span className="text-muted-foreground"> · {hidden} hidden by filters</span>}
+        </span>
+        <Button variant="ghost" size="icon-sm" className="ml-auto" aria-label="Clear selection" title="Clear selection" onClick={onClear}>
+          <X />
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:flex">
+        <BulkSelect
+          label="Set status"
+          disabled={busy}
+          options={TRANSFER_STATUSES.map((s) => ({ value: s, label: STATUS[s].label, dot: STATUS[s].dot }))}
+          onPick={(status) =>
+            void run(() => updateMany({ password, ids, status: status as TransferStatus }), `set to ${STATUS[status as TransferStatus].label}.`)
+          }
+        />
+        <BulkSelect
+          label="Set invite"
+          disabled={busy}
+          options={INVITE_OPTIONS}
+          onPick={(v) =>
+            void run(
+              () => updateMany({ password, ids, invite: v === AUTO ? null : (v as TransferInvite) }),
+              v === AUTO ? "set to automatic invites." : `set to ${v} invites.`,
+            )
+          }
+        />
+        <ConfirmButton
+          size="sm"
+          variant="ghost"
+          className="col-span-2 text-destructive"
+          title={`Remove ${people(selected.length)}?`}
+          description={`${selected
+            .slice(0, 8)
+            .map((p) => p.name)
+            .join(", ")}${selected.length > 8 ? ` and ${selected.length - 8} more` : ""} will be taken off the transfer list.`}
+          actionLabel="Remove"
+          onConfirm={() => run(() => removeMany({ password, ids }), "removed.")}
+        >
+          <Trash2 />
+          Remove
+        </ConfirmButton>
+      </div>
+    </div>
+  );
+}
+
+// A menu that applies the picked value right away and goes back to its label.
+function BulkSelect({
+  label,
+  options,
+  disabled,
+  onPick,
+}: {
+  label: string;
+  options: { value: string; label: string; dot?: string }[];
+  disabled: boolean;
+  onPick: (value: string) => void;
+}) {
+  return (
+    <Select value={null} disabled={disabled} onValueChange={(v: string | null) => v && onPick(v)}>
+      <SelectTrigger size="sm" aria-label={label} className="w-full data-placeholder:text-foreground sm:w-auto">
+        {label}
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.dot && <span className={cn("size-2 self-center rounded-full", o.dot)} />}
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -527,6 +840,7 @@ function LimitCards({
   used,
   counts,
   total,
+  servers,
 }: {
   password: string;
   canEdit: boolean;
@@ -534,7 +848,10 @@ function LimitCards({
   used: { normal: number; special: number };
   counts: Record<TransferStatus, number>;
   total: number;
+  servers: ServerSummary[];
 }) {
+  const known = servers.filter((s) => s.server).length;
+  const power = servers.reduce((sum, s) => sum + s.power, 0);
   const save = useMutation(api.kvk.transfers.saveSettings);
   const saveField = async (change: Partial<Settings>) => {
     try {
@@ -546,7 +863,14 @@ function LimitCards({
   };
 
   return (
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-border ring-1 ring-foreground/10 lg:grid-cols-5">
+      <StatCard
+        className="col-span-2 lg:col-span-1"
+        label="Total players"
+        hint={`From ${known} ${known === 1 ? "server" : "servers"}, ${formatPower(power)} power together.`}
+      >
+        <span className="text-2xl font-semibold tabular-nums">{total}</span>
+      </StatCard>
       <StatCard label="Power cap" hint="Players above it need a special invite.">
         <EditableValue
           value={settings.powerCap}
@@ -590,24 +914,19 @@ function LimitCards({
         </div>
       </StatCard>
       <StatCard label="Transferred" hint={`${counts.approved + counts.invited} more approved or invited, ${counts.interested} still deciding.`}>
-        <div className="flex items-baseline gap-1">
-          <span className="text-2xl font-semibold tabular-nums text-success">{counts.transferred}</span>
-          <span className="text-muted-foreground">of {total} on the list</span>
-        </div>
+        <span className="text-2xl font-semibold tabular-nums text-success">{counts.transferred}</span>
       </StatCard>
     </div>
   );
 }
 
-function StatCard({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+function StatCard({ label, hint, className, children }: { label: string; hint: string; className?: string; children: ReactNode }) {
   return (
-    <Card size="sm">
-      <CardContent className="flex flex-col gap-1">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{label}</p>
-        {children}
-        <p className="hidden text-xs text-muted-foreground sm:block">{hint}</p>
-      </CardContent>
-    </Card>
+    <div className={cn("flex flex-col gap-1 bg-card px-4 py-3", className)}>
+      <p className="text-sm text-muted-foreground">{label}</p>
+      {children}
+      <p className="hidden text-xs text-muted-foreground sm:block">{hint}</p>
+    </div>
   );
 }
 
@@ -699,7 +1018,7 @@ function StatusPicker({
       <SelectContent>
         {TRANSFER_STATUSES.map((s) => (
           <SelectItem key={s} value={s}>
-            <span className={cn("size-2 rounded-full", STATUS[s].tone.split(" ")[0])} />
+            <span className={cn("size-2 self-center rounded-full", STATUS[s].dot)} />
             {STATUS[s].label}
           </SelectItem>
         ))}
@@ -709,6 +1028,11 @@ function StatusPicker({
 }
 
 const AUTO = "auto";
+const INVITE_OPTIONS = [
+  { value: AUTO, label: "Auto (from power cap)" },
+  { value: "normal", label: "Normal" },
+  { value: "special", label: "Special" },
+];
 
 function InvitePicker({
   value,
@@ -751,9 +1075,11 @@ function InvitePicker({
         </span>
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={AUTO}>Auto (from power cap)</SelectItem>
-        <SelectItem value="normal">Normal</SelectItem>
-        <SelectItem value="special">Special</SelectItem>
+        {INVITE_OPTIONS.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );
@@ -768,13 +1094,11 @@ type Form = {
   fromAlliance: string;
   power: string;
   tcLevel: string;
-  toAlliance: string;
   contact: string;
   notes: string;
 };
 
-const EMPTY_FORM: Form = { gameId: "", name: "", fromKingdom: "", fromAlliance: "", power: "", tcLevel: "", toAlliance: "", contact: "", notes: "" };
-const NONE = "none";
+const EMPTY_FORM: Form = { gameId: "", name: "", fromKingdom: "", fromAlliance: "", power: "", tcLevel: "", contact: "", notes: "" };
 
 const formOf = (r: Row): Form => ({
   gameId: r.gameId,
@@ -783,7 +1107,6 @@ const formOf = (r: Row): Form => ({
   fromAlliance: r.fromAlliance ?? "",
   power: r.power ? String(r.power) : "",
   tcLevel: r.tcLevel ? String(r.tcLevel) : "",
-  toAlliance: r.toAlliance ?? "",
   contact: r.contact ?? "",
   notes: r.notes ?? "",
 });
@@ -821,7 +1144,6 @@ function PlayerDialog({
       fromAlliance: form.fromAlliance,
       power,
       tcLevel: form.tcLevel.trim() ? Number(form.tcLevel) : undefined,
-      toAlliance: form.toAlliance,
       contact: form.contact,
       notes: form.notes,
     };
@@ -848,9 +1170,11 @@ function PlayerDialog({
           <p className="font-mono text-xs text-muted-foreground">Game ID {form.gameId}</p>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Name" id="t-name">
-              <Input id="t-name" value={form.name} maxLength={40} onChange={(e) => set("name")(e.target.value)} />
-            </Field>
+            <div className="sm:col-span-2">
+              <Field label="Name" id="t-name">
+                <Input id="t-name" value={form.name} maxLength={40} onChange={(e) => set("name")(e.target.value)} />
+              </Field>
+            </div>
             <Field label="Kingdom (server)" id="t-kingdom">
               <Input
                 id="t-kingdom"
@@ -878,21 +1202,6 @@ function PlayerDialog({
                 placeholder="e.g. 35"
                 onChange={(e) => set("tcLevel")(e.target.value.replace(/\D/g, ""))}
               />
-            </Field>
-            <Field label="Joins alliance" id="t-to">
-              <Select value={form.toAlliance || NONE} onValueChange={(v) => v && set("toAlliance")(v === NONE ? "" : v)}>
-                <SelectTrigger id="t-to" className="w-full">
-                  {form.toAlliance ? <AllianceTag alliance={form.toAlliance} /> : <span className="text-muted-foreground">Not decided</span>}
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Not decided</SelectItem>
-                  {UNIQUE_ALLIANCES.map((a) => (
-                    <SelectItem key={a} value={a}>
-                      <AllianceTag alliance={a} />
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
             </Field>
           </div>
 
@@ -956,8 +1265,8 @@ function RankedScore({ score, rank, format }: { score?: number; rank?: number; f
   if (!score) return <span className="text-muted-foreground">—</span>;
   return (
     <span className="flex flex-col items-end leading-tight">
-      <span className="font-mono text-sm tabular-nums">{format(score)}</span>
-      {rank ? <span className="text-[11px] text-muted-foreground">#{rank} in kingdom</span> : null}
+      <span className="text-base font-semibold tabular-nums">{format(score)}</span>
+      {rank ? <span className="text-xs text-muted-foreground tabular-nums">#{rank} in kingdom</span> : null}
     </span>
   );
 }
@@ -1024,7 +1333,6 @@ function AddWizard({
   const [candidates, setCandidates] = useState<{ list: Candidate[]; title: string; loadedAt: number; missing: string[] } | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
-  const [toAlliance, setToAlliance] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -1044,7 +1352,6 @@ function AddWizard({
       setCandidates(null);
       setPicked(new Set());
       setQuery("");
-      setToAlliance("");
       setNotes("");
       setError(null);
     }
@@ -1166,7 +1473,6 @@ function AddWizard({
         password,
         fromKingdom: mode === "ids" ? undefined : kingdom,
         players,
-        toAlliance,
         notes,
       });
       toast.success(
@@ -1454,22 +1760,7 @@ function AddWizard({
                   {shown.length === 0 && <p className="p-3 text-sm text-muted-foreground">Nobody matches.</p>}
                 </div>
 
-                <div className="grid shrink-0 gap-3 sm:grid-cols-2">
-                  <Field label="They will join" id="w-to">
-                    <Select value={toAlliance || NONE} onValueChange={(v) => v && setToAlliance(v === NONE ? "" : v)}>
-                      <SelectTrigger id="w-to" className="w-full">
-                        {toAlliance ? <AllianceTag alliance={toAlliance} /> : <span className="text-muted-foreground">Not decided</span>}
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Not decided</SelectItem>
-                        {UNIQUE_ALLIANCES.map((a) => (
-                          <SelectItem key={a} value={a}>
-                            <AllianceTag alliance={a} />
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
+                <div className="shrink-0">
                   <Field label="Note for all of them" id="w-notes">
                     <Input id="w-notes" value={notes} maxLength={500} placeholder="e.g. came with their R4" onChange={(e) => setNotes(e.target.value)} />
                   </Field>
