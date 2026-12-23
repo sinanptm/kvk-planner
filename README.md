@@ -31,12 +31,13 @@ pnpm convex env set ADMIN_PASSWORD 'your-password'
 - `convex/kvk/` — Convex functions; `convex/schema.ts` holds all tables
 - `convex/lib/kvk.ts` — ranking and auto-assign logic (shared with the browser)
 
-## Deploying (Vercel)
+## Deploying
 
-Every push to `main` updates the website and the production Convex functions together. Local work uses the dev deployment.
+A push to `main` makes Vercel build the website only. If anything in `convex/` changed, deploy it from your computer first:
 
-One-time setup:
+```bash
+pnpm convex deploy    # updates the production Convex functions
+git push origin main  # updates the website
+```
 
-1. In the Convex dashboard, generate a Production deploy key and add it to Vercel as `CONVEX_DEPLOY_KEY`.
-2. Set the Vercel build command to `pnpm convex deploy --cmd 'pnpm build'`.
-3. `pnpm convex env set --prod ADMIN_PASSWORD 'your-password'`.
+Vercel uses the normal build command and needs one environment variable, `NEXT_PUBLIC_CONVEX_URL`, set to the production Convex URL. Local work uses the dev deployment in `.env.local`.
