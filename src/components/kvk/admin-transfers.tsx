@@ -12,6 +12,7 @@ import {
 } from "@convex/lib/transfer";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { ConvexError } from "convex/values";
 import { AlertTriangle, ArrowLeft, Castle, Check, Copy, Globe, Hash, Link2, Pencil, Plus, RefreshCw, Search, Star, Trash2, UserPlus, X, type LucideIcon } from "lucide-react";
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -115,6 +116,8 @@ function TransferBoard({
   // Labels of share links, to show which link brought a player.
   const links = useQuery(api.kvk.transferLinks.list, { password });
   const linkLabel = useMemo(() => new Map((links ?? []).map((l) => [l._id as string, l.label || `#${l.kingdom}`])), [links]);
+  const refreshMany = useAction(api.kvk.transfers.refreshMany);
+  // The row being updated from the game, or "all" while every player is.
   const [refreshing, setRefreshing] = useState<string | null>(null);
 
   const used = invitesUsed(players, settings.powerCap);
@@ -163,6 +166,47 @@ function TransferBoard({
         );
     } catch (err) {
       toast.error(errorMessage(err));
+    } finally {
+      setRefreshing(null);
+    }
+  };
+
+  // Updates every player on the list. The game allows about 60 players a minute, so a long list waits in
+  // between. Oldest data first, so pressing it again after a stop carries on.
+  const refreshAll = async () => {
+    setRefreshing("all");
+    let left = [...players].sort((a, b) => (a.fetchedAt ?? 0) - (b.fetchedAt ?? 0)).map((p) => p.gameId);
+    const all = left.length;
+    const total = { updated: 0, notFound: 0, pending: 0 };
+    const id = toast.loading(`Updating ${all} ${all === 1 ? "player" : "players"} from the game…`);
+    try {
+      let waits = 0;
+      while (left.length > 0) {
+        const res = await refreshMany({ password, gameIds: left });
+        left = left.slice(res.checked);
+        total.updated += res.updated;
+        total.notFound += res.notFound;
+        total.pending += res.pending;
+        const progress = `${all - left.length} of ${all} players checked.`;
+        if (res.wait === 0) {
+          waits = 0;
+          if (left.length > 0) toast.loading(progress, { id });
+          continue;
+        }
+        if (++waits > 3) throw new ConvexError("The game's lookup limit is in use. Try again in a few minutes.");
+        toast.loading(progress, { id, description: "Waiting for the game's one-minute limit. Keep this page open." });
+        await new Promise((resolve) => setTimeout(resolve, res.wait * 1000));
+        toast.loading(progress, { id, description: undefined });
+      }
+      const missed = [
+        total.notFound && `${total.notFound} not found in the game`,
+        total.pending && `${total.pending} still loading, press Refresh stats again in a minute`,
+      ].filter(Boolean);
+      const message = `${total.updated} ${total.updated === 1 ? "player" : "players"} updated from the game.`;
+      if (missed.length) toast.warning(message, { id, description: `${missed.join(" · ")}.` });
+      else toast.success(message, { id, description: undefined });
+    } catch (err) {
+      toast.error(errorMessage(err), { id, description: total.updated ? `${total.updated} players were updated before this.` : undefined });
     } finally {
       setRefreshing(null);
     }
@@ -258,7 +302,18 @@ function TransferBoard({
             <FilterChip key={s} on={filter === s} onClick={() => setFilter(s)} label={STATUS[s].label} count={counts[s]} />
           ))}
         </div>
-        <div className="flex w-full gap-2 sm:ml-auto sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
+        <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">
+          {canEdit && players.length > 0 && (
+            <Button
+              variant="outline"
+              title="Update everyone's power, TC level, Mystic, kingdom and alliance from the game"
+              disabled={refreshing !== null}
+              onClick={() => void refreshAll()}
+            >
+              <RefreshCw className={cn(refreshing === "all" && "animate-spin")} />
+              {refreshing === "all" ? "Refreshing…" : "Refresh stats"}
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setSharing(true)}>
             <Link2 />
             Share links

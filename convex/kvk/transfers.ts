@@ -210,21 +210,26 @@ async function fetchPlayer(ctx: ActionCtx, password: string, rawId: string): Pro
   };
 }
 
+const gameDataFields = {
+  name: v.optional(v.string()),
+  fromKingdom: v.optional(v.number()),
+  fromAlliance: v.optional(v.string()),
+  power: v.optional(v.number()),
+  tcLevel: v.optional(v.number()),
+  ...rankFields,
+};
+
+// Keeps what the admin typed where the game sent nothing.
+const gamePatch = (data: Record<string, string | number | undefined>) => ({
+  ...Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)),
+  fetchedAt: Date.now(),
+});
+
 export const storeGameData = internalMutation({
-  args: {
-    id: v.id("transfers"),
-    name: v.optional(v.string()),
-    fromKingdom: v.optional(v.number()),
-    fromAlliance: v.optional(v.string()),
-    power: v.optional(v.number()),
-    tcLevel: v.optional(v.number()),
-    ...rankFields,
-  },
+  args: { id: v.id("transfers"), ...gameDataFields },
   handler: async (ctx, { id, ...data }) => {
     if (!(await ctx.db.get("transfers", id))) return null;
-    // Keep what the admin typed where the game sent nothing.
-    const patch = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
-    await ctx.db.patch("transfers", id, { ...patch, fetchedAt: Date.now() });
+    await ctx.db.patch("transfers", id, gamePatch(data));
     return null;
   },
 });
@@ -406,6 +411,34 @@ export const alliancePlayers = action({
   },
 });
 
+// Most game IDs one lookup may ask for. Each ID counts as one API request.
+const IDS_PER_LOOKUP = 50;
+const playersPath = (ids: string[]) => `/players?ids=${ids.join(",")}&include=base,ranks&wait=10`;
+
+// Reads the answer of a lookup of many game IDs.
+function readPlayers(body: Record<string, unknown>) {
+  const list = (key: string) => (Array.isArray(body[key]) ? (body[key] as unknown[]).map(asString) : []);
+  const raw = Array.isArray(body.players) ? body.players.map(asRecord) : [];
+  const players = raw
+    .map((r) => {
+      const p = asRecord(r.player);
+      const alliance = asRecord(p.alliance);
+      return {
+        gameId: asString(p.governor_id),
+        name: asString(p.nick_name).trim(),
+        alliance: asString(alliance.abbr).trim() || undefined,
+        power: asNumber(p.power) || undefined,
+        tcLevel: asNumber(p.town_center_level) || undefined,
+        rank: asString(alliance.rank_label) || undefined,
+        kingdom: asNumber(p.kid) || undefined,
+        lastActiveAt: asNumber(p.last_active_at) || undefined,
+        ...ranksOf(r.ranks),
+      };
+    })
+    .filter((p) => p.gameId && p.name);
+  return { players, notFound: list("not_found"), pending: [...list("pending"), ...list("failed")] };
+}
+
 // Looks up to 50 game IDs in one call (each ID counts as one API request).
 export const playersByIds = action({
   args: { password: v.string(), ids: v.array(v.string()) },
@@ -414,28 +447,82 @@ export const playersByIds = action({
     await requireTransferAction(ctx, password);
     const clean = [...new Set(ids.map(cleanLookupId))];
     if (clean.length === 0) throw new ConvexError("Enter at least one game ID.");
-    if (clean.length > 50) throw new ConvexError("At most 50 game IDs at a time.");
-    const body = await getJson(`/players?ids=${clean.join(",")}&include=base,ranks&wait=10`);
-    const list = (key: string) => (Array.isArray(body[key]) ? (body[key] as unknown[]).map(asString) : []);
-    const raw = Array.isArray(body.players) ? body.players.map(asRecord) : [];
-    const players = raw
-      .map((r) => {
-        const p = asRecord(r.player);
-        const alliance = asRecord(p.alliance);
-        return {
-          gameId: asString(p.governor_id),
-          name: asString(p.nick_name).trim(),
-          alliance: asString(alliance.abbr).trim() || undefined,
-          power: asNumber(p.power) || undefined,
-          tcLevel: asNumber(p.town_center_level) || undefined,
-          rank: asString(alliance.rank_label) || undefined,
-          kingdom: asNumber(p.kid) || undefined,
-          lastActiveAt: asNumber(p.last_active_at) || undefined,
-          ...ranksOf(r.ranks),
-        };
-      })
-      .filter((p) => p.gameId && p.name);
-    return { players, notFound: list("not_found"), pending: [...list("pending"), ...list("failed")] };
+    if (clean.length > IDS_PER_LOOKUP) throw new ConvexError(`At most ${IDS_PER_LOOKUP} game IDs at a time.`);
+    return readPlayers(await getJson(playersPath(clean)));
+  },
+});
+
+export const storeGameDataMany = internalMutation({
+  args: { players: v.array(v.object({ gameId: v.string(), ...gameDataFields })) },
+  handler: async (ctx, { players }): Promise<number> => {
+    let updated = 0;
+    for (const { gameId, ...data } of players) {
+      const row = await byGameId(ctx, gameId);
+      if (!row) continue;
+      await ctx.db.patch("transfers", row._id, gamePatch(data));
+      updated++;
+    }
+    return updated;
+  },
+});
+
+// How many lookups are left this minute, and the seconds until the count starts over. Free to ask. The
+// limit is shared by the whole MightPulse account, so other lookups use it up too.
+async function lookupsLeft() {
+  const body = await getJson("/usage");
+  const minute = asRecord(body.minute);
+  if (asNumber(asRecord(body.daily).remaining) < 1)
+    throw new ConvexError("Today's game lookups are used up. Try again after 00:00 UTC.");
+  const resetsAt = Date.parse(asString(minute.resets_at));
+  const seconds = Number.isFinite(resetsAt) ? Math.ceil((resetsAt - Date.now()) / 1000) : 60;
+  return { left: asNumber(minute.remaining), wait: Math.min(Math.max(seconds, 1), 60) + 1 };
+}
+
+// Updates listed players from the game: the first ones sent, as many as this minute's lookup limit allows.
+// The page calls this again with the rest, after waiting "wait" seconds when that isn't 0.
+export const refreshMany = action({
+  args: { password: v.string(), gameIds: v.array(v.string()) },
+  returns: v.object({
+    checked: v.number(),
+    updated: v.number(),
+    notFound: v.number(),
+    pending: v.number(),
+    wait: v.number(),
+  }),
+  handler: async (ctx, { password, gameIds }) => {
+    await requireTransferAction(ctx, password);
+    if (gameIds.length === 0 || gameIds.length > MAX_TRANSFERS)
+      throw new ConvexError(`Update 1–${MAX_TRANSFERS} players at a time.`);
+    const none = { checked: 0, updated: 0, notFound: 0, pending: 0 };
+    const { left, wait } = await lookupsLeft();
+    const batch = gameIds.slice(0, Math.min(left, IDS_PER_LOOKUP)).map(cleanLookupId);
+    if (batch.length === 0) return { ...none, wait };
+    let res: { status: number; body: unknown };
+    try {
+      res = await callApi(playersPath(batch));
+    } catch (err) {
+      if (err instanceof ConvexError) throw err;
+      throw apiFailure(0);
+    }
+    // Someone else used the lookups in between.
+    if (res.status === 429) return { ...none, wait };
+    if (res.status !== 200) throw apiFailure(res.status);
+    const { players, notFound, pending } = readPlayers(asRecord(res.body));
+    const updated: number = await ctx.runMutation(internal.kvk.transfers.storeGameDataMany, {
+      players: players.map((p) => ({
+        gameId: p.gameId,
+        name: p.name,
+        fromKingdom: p.kingdom,
+        fromAlliance: p.alliance,
+        power: p.power,
+        tcLevel: p.tcLevel,
+        mystic: p.mystic,
+        mysticRank: p.mysticRank,
+        migrant: p.migrant,
+        migrantRank: p.migrantRank,
+      })),
+    });
+    return { checked: batch.length, updated, notFound: notFound.length, pending: pending.length, wait: 0 };
   },
 });
 
