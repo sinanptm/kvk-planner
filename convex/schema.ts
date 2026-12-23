@@ -272,5 +272,8 @@ export default defineSchema({
     step: napStep,
     // When the step last changed.
     changedAt: v.number(),
+    // When each step was given and for which event, lowest step first; at most one per step and none
+    // above the current one. Missing for players saved before it existed (see timelineOf in lib/nap.ts).
+    timeline: v.optional(v.array(v.object({ step: napStep, date: v.string(), event: v.optional(v.string()) }))),
   }).index("by_gameId", ["gameId"]),
 });

@@ -2,13 +2,16 @@
 
 import { api } from "@convex/_generated/api";
 import type { Doc } from "@convex/_generated/dataModel";
-import { NAP_STEPS, type NapStep } from "@convex/lib/nap";
+import { MAX_NAP_EVENT, NAP_STEPS, timelineOf, type NapMark, type NapStep } from "@convex/lib/nap";
+import { RESET_WORD } from "@convex/lib/reset";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { Copy, Search, Trash2, UserPlus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Copy, Pencil, RotateCcw, Search, Trash2, UserPlus } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { copyText, errorMessage } from "@/lib/client";
 import { searchPlayers } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
@@ -27,7 +30,20 @@ const STEP: Record<NapStep, { label: string; dot: string; on: string }> = {
   4: { label: "Out of NAP", dot: "bg-fuchsia-500", on: "bg-fuchsia-500/20 text-fuchsia-200 ring-fuchsia-500/50" },
 };
 
-const formatDay = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const formatDay = (date: string) =>
+  new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+// Today where the admin is, as "YYYY-MM-DD".
+const today = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+};
+
+// The step being given or corrected in the dialog.
+type Marking =
+  | { kind: "add"; player: Found; step: NapStep; mark?: undefined }
+  | { kind: "move"; player: Row; step: NapStep; mark?: undefined }
+  | { kind: "edit"; player: Row; step: NapStep; mark: NapMark };
 
 export function AdminWarningsPage() {
   const { password, logout } = useAdmin();
@@ -38,9 +54,15 @@ export function AdminWarningsPage() {
 }
 
 function WarningList({ password, canEdit, players }: { password: string; canEdit: boolean; players: Row[] }) {
-  const setStep = useMutation(api.kvk.nap.setStep);
   const remove = useMutation(api.kvk.nap.remove);
+  const reset = useMutation(api.kvk.nap.reset);
+  const [marking, setMarking] = useState<Marking | null>(null);
   const [filter, setFilter] = useState<NapStep | null>(null);
+  // Events named so far, latest first, to pick again with one tap.
+  const events = useMemo(() => {
+    const marks = players.flatMap(timelineOf).filter((m) => m.event);
+    return [...new Set(marks.sort((a, b) => b.date.localeCompare(a.date)).map((m) => m.event!))].slice(0, 6);
+  }, [players]);
   const shown = filter ? players.filter((p) => p.step === filter) : players;
 
   const run = async (fn: () => Promise<unknown>, done: string) => {
@@ -54,7 +76,7 @@ function WarningList({ password, canEdit, players }: { password: string; canEdit
 
   return (
     <div className="flex max-w-5xl flex-col gap-4">
-      {canEdit && <AddPlayer password={password} listed={players} onAdded={() => setFilter(null)} />}
+      {canEdit && <AddPlayer password={password} listed={players} onPick={(player) => setMarking({ kind: "add", player, step: 1 })} />}
 
       {players.length === 0 ? (
         <p className="rounded-xl border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
@@ -74,6 +96,25 @@ function WarningList({ password, canEdit, players }: { password: string; canEdit
                 onClick={() => setFilter(filter === s ? null : s)}
               />
             ))}
+            {canEdit && (
+              <ConfirmButton
+                variant="ghost"
+                className="ml-auto h-9 text-destructive"
+                title="Reset all warnings?"
+                description={`All ${players.length} ${players.length === 1 ? "player" : "players"} and their timelines are deleted. This can't be undone. Type ${RESET_WORD} to confirm.`}
+                actionLabel="Reset all"
+                confirmWord={RESET_WORD}
+                onConfirm={() =>
+                  run(async () => {
+                    await reset({ password });
+                    setFilter(null);
+                  }, "All warnings are reset.")
+                }
+              >
+                <RotateCcw />
+                Reset all
+              </ConfirmButton>
+            )}
           </div>
 
           {shown.length === 0 ? (
@@ -97,7 +138,6 @@ function WarningList({ password, canEdit, players }: { password: string; canEdit
                         {p.gameId}
                         <Copy className="size-3" />
                       </button>
-                      <span title="When the status last changed">{formatDay(p.changedAt)}</span>
                     </span>
                   </div>
                   <div
@@ -111,9 +151,7 @@ function WarningList({ password, canEdit, players }: { password: string; canEdit
                         type="button"
                         aria-pressed={p.step === s}
                         disabled={!canEdit}
-                        onClick={() =>
-                          p.step !== s && void run(() => setStep({ password, id: p._id, step: s }), `${p.name}: ${STEP[s].label}`)
-                        }
+                        onClick={() => p.step !== s && setMarking({ kind: "move", player: p, step: s })}
                         className={cn(
                           "h-9 rounded-md px-1 text-xs font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-sm",
                           p.step === s
@@ -139,13 +177,176 @@ function WarningList({ password, canEdit, players }: { password: string; canEdit
                       <span className="sr-only">Remove {p.name}</span>
                     </ConfirmButton>
                   )}
+                  <Timeline row={p} canEdit={canEdit} onEdit={(mark) => setMarking({ kind: "edit", player: p, step: mark.step, mark })} />
                 </li>
               ))}
             </ul>
           )}
         </>
       )}
+      {canEdit && (
+        <MarkDialog
+          password={password}
+          marking={marking}
+          events={events}
+          onClose={() => setMarking(null)}
+          onSaved={(kind) => kind === "add" && setFilter(null)}
+        />
+      )}
     </div>
+  );
+}
+
+// Every step the player was given: what, when and for which event.
+function Timeline({ row, canEdit, onEdit }: { row: Row; canEdit: boolean; onEdit: (mark: NapMark) => void }) {
+  return (
+    <ol aria-label={`Timeline of ${row.name}`} className="col-span-full flex flex-col">
+      {timelineOf(row).map((m, i, all) => (
+        <li key={m.step} className="relative flex items-center gap-3">
+          {i < all.length - 1 && <span aria-hidden className="absolute top-1/2 left-[3px] h-full w-0.5 bg-border" />}
+          <span aria-hidden className={cn("relative size-2 shrink-0 rounded-full", STEP[m.step].dot)} />
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 py-1 text-sm">
+            <span className="font-medium">{STEP[m.step].label}</span>
+            <span className="text-muted-foreground tabular-nums">{formatDay(m.date)}</span>
+            {m.event && <span className="min-w-0 break-words">{m.event}</span>}
+          </span>
+          {canEdit && (
+            <Button
+              variant="ghost"
+              size={m.event ? "icon-xs" : "xs"}
+              className="shrink-0 text-muted-foreground"
+              aria-label={`Edit ${STEP[m.step].label} of ${row.name}`}
+              onClick={() => onEdit(m)}
+            >
+              <Pencil />
+              {!m.event && "Add event"}
+            </Button>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// Asks when a step was given and for which event.
+function MarkDialog({
+  password,
+  marking,
+  events,
+  onClose,
+  onSaved,
+}: {
+  password: string;
+  marking: Marking | null;
+  events: string[];
+  onClose: () => void;
+  onSaved: (kind: Marking["kind"]) => void;
+}) {
+  return (
+    <Dialog open={marking !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-md gap-4 p-5">
+        {marking && <MarkForm password={password} marking={marking} events={events} onClose={onClose} onSaved={onSaved} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MarkForm({
+  password,
+  marking,
+  events,
+  onClose,
+  onSaved,
+}: {
+  password: string;
+  marking: Marking;
+  events: string[];
+  onClose: () => void;
+  onSaved: (kind: Marking["kind"]) => void;
+}) {
+  const add = useMutation(api.kvk.nap.add);
+  const setStep = useMutation(api.kvk.nap.setStep);
+  const setMark = useMutation(api.kvk.nap.setMark);
+  // Moving back to a step they already had keeps its date and event.
+  const had = marking.kind === "move" ? timelineOf(marking.player).find((m) => m.step === marking.step) : marking.mark;
+  const [event, setEvent] = useState(had?.event ?? "");
+  const [date, setDate] = useState(had?.date ?? today());
+  const [busy, setBusy] = useState(false);
+  const { player, step } = marking;
+  const label = STEP[step].label;
+  const dropped = marking.kind === "move" ? timelineOf(marking.player).filter((m) => m.step > step) : [];
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      if (marking.kind === "add") {
+        const { gameId, name, alliance } = marking.player;
+        await add({ password, gameId, name, alliance, date, event });
+      } else {
+        const save = marking.kind === "move" ? setStep : setMark;
+        await save({ password, id: marking.player._id, step, date, event });
+      }
+      toast.success(`${player.name}: ${label}`);
+      onSaved(marking.kind);
+      onClose();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <DialogTitle className="flex items-center gap-2">
+          <span className={cn("size-2.5 shrink-0 rounded-full", STEP[step].dot)} aria-hidden />
+          {label}
+        </DialogTitle>
+        <DialogDescription>
+          {player.name}
+          {dropped.length > 0 && `. This removes ${dropped.map((m) => STEP[m.step].label).join(", ")} from their timeline.`}
+        </DialogDescription>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="nap-event">Event</Label>
+        <Input
+          id="nap-event"
+          autoFocus
+          value={event}
+          maxLength={MAX_NAP_EVENT}
+          placeholder="Which event did they overspend on?"
+          onChange={(e) => setEvent(e.target.value)}
+        />
+        {events.length > 0 && (
+          <div role="group" aria-label="Events used before" className="flex flex-wrap gap-1">
+            {events.map((name) => (
+              <Button
+                key={name}
+                type="button"
+                size="sm"
+                variant={event === name ? "secondary" : "outline"}
+                className="max-w-full"
+                onClick={() => setEvent(name)}
+              >
+                <span className="truncate">{name}</span>
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="nap-date">Date</Label>
+        <Input id="nap-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
+      </div>
+      <div className="flex justify-end gap-2">
+        <DialogClose render={<Button type="button" variant="ghost" />}>Cancel</DialogClose>
+        <Button type="submit" disabled={busy || !date}>
+          {busy ? "Saving…" : "Save"}
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -167,11 +368,10 @@ function Filter({ label, count, dot, on, onClick }: { label: string; count: numb
   );
 }
 
-// Finds a player in our alliances' saved member lists, or anyone in our kingdom by game ID. One tap adds them.
-function AddPlayer({ password, listed, onAdded }: { password: string; listed: Row[]; onAdded: () => void }) {
+// Finds a player in our alliances' saved member lists, or anyone in our kingdom by game ID. Picking one asks for the event and date.
+function AddPlayer({ password, listed, onPick }: { password: string; listed: Row[]; onPick: (player: Found) => void }) {
   const rosters = useQuery(api.kvk.lookup.notSignedUp, { password });
   const lookup = useAction(api.kvk.lookup.player);
-  const add = useMutation(api.kvk.nap.add);
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -184,30 +384,20 @@ function AddPlayer({ password, listed, onAdded }: { password: string; listed: Ro
   const results = id ? searchPlayers(members, query).slice(0, 8) : [];
   const isId = /^\d{3,15}$/.test(id);
 
-  const work = async (fn: () => Promise<unknown>) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await fn();
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const save = async ({ gameId, name, alliance }: Found) => {
-    await add({ password, gameId, name, alliance });
-    toast.success(`${name}: 1st warning`);
+  const pick = (player: Found) => {
+    onPick(player);
     setQuery("");
-    onAdded();
   };
 
   const lookUp = async () => {
-    const res = await lookup({ gameId: id });
+    setBusy(true);
+    const res = await lookup({ gameId: id })
+      .catch((err) => void toast.error(errorMessage(err)))
+      .finally(() => setBusy(false));
+    if (!res) return;
     // Players of our kingdom outside the main alliances can be added too.
     if ((res.status === "ok" || res.status === "wrong_alliance") && res.name)
-      return await save({ gameId: id, name: res.name, alliance: res.alliance ?? "" });
+      return pick({ gameId: id, name: res.name, alliance: res.alliance ?? "" });
     toast.error(
       res.status === "wrong_kingdom"
         ? `${res.name} is in kingdom ${res.kid}, not ours.`
@@ -240,8 +430,8 @@ function AddPlayer({ password, listed, onAdded }: { password: string; listed: Ro
               <li key={m.gameId}>
                 <button
                   type="button"
-                  disabled={busy || !!step}
-                  onClick={() => void work(() => save(m))}
+                  disabled={!!step}
+                  onClick={() => pick(m)}
                   className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm outline-none enabled:hover:bg-muted/50 focus-visible:bg-muted/50"
                 >
                   <AllianceTag alliance={m.alliance} />
@@ -259,7 +449,7 @@ function AddPlayer({ password, listed, onAdded }: { password: string; listed: Ro
         </ul>
       )}
       {isId && !stepOf.has(id) && !results.some((m) => m.gameId === id) && (
-        <Button type="button" variant="outline" className="self-start" disabled={busy} onClick={() => void work(lookUp)}>
+        <Button type="button" variant="outline" className="self-start" disabled={busy} onClick={() => void lookUp()}>
           <UserPlus />
           {busy ? "Looking up…" : `Find ID ${id} in the game and add`}
         </Button>
