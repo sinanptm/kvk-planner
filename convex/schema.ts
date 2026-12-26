@@ -172,6 +172,8 @@ export default defineSchema({
     schedulePublished: v.boolean(),
     // Day 1 of KvK prep as "YYYY-MM-DD" (UTC). Day 2 and Day 4 follow from it.
     startDate: v.optional(v.string()),
+    // Prep days without appointments this KvK. Players don't see them. Missing means every day is open.
+    closedDays: v.optional(v.array(dayValidator)),
     // True once players can see their castle battle team on the sign-up page.
     battlePublished: v.optional(v.boolean()),
     // True when players should no longer see their prep entry and turns (prep is over).

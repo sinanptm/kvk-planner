@@ -60,12 +60,13 @@ export const run = mutation({
     if (chosen.has("signups")) {
       deleted.signups = await wipe(ctx, "players", MAX_PLAYERS);
       deleted.turns = await wipe(ctx, "assignments", MAX_TURNS * 2);
-      // Back to a fresh start: sign-ups open, nothing published, no date or planned close.
+      // Back to a fresh start: sign-ups open, nothing published, every day open, no date or planned close.
       await ctx.db.patch("settings", row._id, {
         ...(await cancelClose(ctx, row)),
         submissionsOpen: undefined,
         schedulePublished: false,
         startDate: undefined,
+        closedDays: undefined,
         prepHidden: undefined,
       });
     }

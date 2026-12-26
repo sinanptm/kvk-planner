@@ -22,7 +22,7 @@ const PARTS: { key: ResetPart; icon: LucideIcon; title: string; text: string; ho
     key: "signups",
     icon: CalendarClock,
     title: "Sign-ups and prep turns",
-    text: "Every player's speedups and their Day 1, 2 and 4 turns. Sign-ups open again, the schedule is unpublished and the start date is cleared.",
+    text: "Every player's speedups and their Day 1, 2 and 4 turns. Sign-ups and all three days open again, the schedule is unpublished and the start date is cleared.",
     holds: (p) => `${plural(p.signups, "sign-up")} · ${plural(p.turns, "turn")}`,
     empty: (p) => p.signups === 0 && p.turns === 0,
   },

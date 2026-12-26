@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "../_generated/server";
 import { cleanEntry, entryValidator, readSettings, withTc } from "../lib/data";
-import { MIN_SLOTS } from "../lib/kvk";
+import { MIN_SLOTS, type DayKey } from "../lib/kvk";
 import { LOOKUP_TTL_MS, cleanLookupId } from "./lookup";
 
 // Game ID is the only "login". Not secure on purpose: anyone who knows an ID can see that entry.
@@ -40,8 +40,13 @@ export const save = mutation({
     const allowed = lookup?.status === "ok" || lookup?.status === "wrong_alliance";
     if (!lookup || !allowed || Date.now() - lookup.fetchedAt > LOOKUP_VALID_MS)
       throw new ConvexError("Check your game ID again before signing up.");
+    // Nothing is saved for a closed day, even from a page opened before it was closed.
+    const open = (day: DayKey) => settings.openDays.includes(day);
     const entry = cleanEntry({
       ...args,
+      ...(!open("d1") && { d1Construction: 0, d1General: 0, truegold: 0, d1Slots: [] }),
+      ...(!open("d2") && { d2Research: 0, d2General: 0, d2Slots: [] }),
+      ...(!open("d4") && { d4Training: 0, d4General: 0, d4Slots: [] }),
       name: lookup.name ?? "",
       alliance: lookup.alliance ?? "",
       tcLevel: lookup.tcLevel ?? 0,
@@ -74,6 +79,9 @@ export const myTurns = query({
       .query("assignments")
       .withIndex("by_gameId", (q) => q.eq("gameId", gameId.trim()))
       .take(100);
-    return turns.map(({ day, slot }) => ({ day, slot })).sort((a, b) => a.day.localeCompare(b.day) || a.slot - b.slot);
+    return turns
+      .filter((t) => settings.openDays.includes(t.day))
+      .map(({ day, slot }) => ({ day, slot }))
+      .sort((a, b) => a.day.localeCompare(b.day) || a.slot - b.slot);
   },
 });

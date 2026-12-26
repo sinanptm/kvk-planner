@@ -27,7 +27,7 @@ import {
 import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { AllianceTag } from "./alliance-tag";
-import { useDayDate } from "./day-date";
+import { useDayDate, useOpenDays } from "./day-date";
 
 // UTC quarters of the day, 12 turns each (same layout as the admin turn grid).
 const PERIODS = ["00:00–06:00", "06:00–12:00", "12:00–18:00", "18:00–24:00"].map((label, i) => ({
@@ -42,10 +42,13 @@ export function PublicSchedule() {
   const [search, setSearch] = useState("");
   const [filledOnly, setFilledOnly] = useState(false);
   // The open day lives in the URL (?day=d2), so reloads, links and the back button keep it.
-  const [day, setDay] = useQueryState(
+  const [urlDay, setDay] = useQueryState(
     "day",
     parseAsStringLiteral(DAY_KEYS).withDefault("d1").withOptions({ history: "push" }),
   );
+  const openDays = useOpenDays();
+  // A link to a closed day opens the first open one.
+  const day = openDays.includes(urlDay) ? urlDay : openDays[0];
   const today = useToday();
   const { t } = useLanguage();
   const dateOf = useDayDate();
@@ -93,14 +96,14 @@ export function PublicSchedule() {
           {/* One day at a time, laid out like the admin grid: four quarters of the day, a tile per turn. */}
           <Tabs value={day} onValueChange={(value) => void setDay(value as (typeof DAY_KEYS)[number])}>
             <TabsList className="w-full group-data-horizontal/tabs:h-10 lg:w-auto lg:self-start">
-              {DAY_KEYS.map((day) => (
+              {openDays.map((day) => (
                 <TabsTrigger key={day} value={day} className="flex-1 lg:flex-none lg:px-6">
                   {t(`day.${day}`)}
                   <span className="hidden text-muted-foreground min-[480px]:inline">&nbsp;· {t(`day.${day}.title`)}</span>
                 </TabsTrigger>
               ))}
             </TabsList>
-            {DAY_KEYS.map((day) => {
+            {openDays.map((day) => {
               const bySlot = new Map(schedule.turns.filter((t) => t.day === day).map((t) => [t.slot, t]));
               const zone = today ? (localZoneAbbr(today) ?? t("times.local")) : "";
               const matches = (turn: (typeof schedule.turns)[number] | undefined) =>

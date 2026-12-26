@@ -49,7 +49,7 @@ import { PlayerName } from "./alliance-tag";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SaveItemsNotice } from "./save-items";
-import { useDayDate } from "./day-date";
+import { useDayDate, useOpenDays } from "./day-date";
 import { DayCard, EMPTY_ENTRY, SPEEDUP_FIELDS, useEntryForm, type Entry } from "./entry-form";
 
 // When sign-ups close, in UTC, in the player's language ("Sun 30 Nov, 18:00").
@@ -98,7 +98,8 @@ export function KvkSignup() {
               {t("closing.body")}
             </Notice>
           )}
-          <SignupForm onSignedUp={setGameId} />
+          {/* Starts again from the saved draft when an admin opens or closes a day. */}
+          <SignupForm key={settings.openDays.join()} days={settings.openDays} onSignedUp={setGameId} />
         </>
       ) : (
         <ClosedArea onFound={setGameId} castleOnly={!settings.showPrep} />
@@ -432,18 +433,22 @@ function Notice({ icon: Icon, title, children }: { icon: typeof Lock; title: str
   );
 }
 
+// One column per open day.
+const DAY_COLS: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-3" };
+
 // Read-only view of what the player submitted.
 function EntrySummary({ entry, title, description }: { entry: Entry; title?: string; description?: string }) {
   const { t } = useLanguage();
   const dateOf = useDayDate();
+  const openDays = useOpenDays();
   return (
     <Card>
       <CardHeader>
         <CardTitle>{title ?? t("entry.title")}</CardTitle>
         <CardDescription>{description ?? t("entry.desc")}</CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-4 md:grid-cols-3">
-        {DAY_KEYS.map((day) => {
+      <CardContent className={cn("grid gap-4", DAY_COLS[openDays.length])}>
+        {openDays.map((day) => {
           const slots = entry[SLOTS_KEY[day]];
           return (
             <div key={day} className="flex flex-col gap-3 rounded-lg bg-muted p-3">
@@ -505,6 +510,7 @@ function MyTurns({ turns, entry }: { turns: { day: DayKey; slot: number }[]; ent
   const today = useToday();
   const { t } = useLanguage();
   const dateOf = useDayDate();
+  const openDays = useOpenDays();
   return (
     <Card className="ring-primary/40">
       <CardHeader>
@@ -514,8 +520,8 @@ function MyTurns({ turns, entry }: { turns: { day: DayKey; slot: number }[]; ent
         </CardTitle>
         <CardDescription>{t("turns.desc")}</CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-3 md:grid-cols-3">
-        {DAY_KEYS.map((day) => {
+      <CardContent className={cn("grid gap-3", DAY_COLS[openDays.length])}>
+        {openDays.map((day) => {
           const mine = turns.filter((turn) => turn.day === day);
           const signedUp = entry[SLOTS_KEY[day]].length > 0;
           return (
@@ -557,32 +563,43 @@ type Draft = {
   form: Entry;
   skipped: DayKey[];
   step: number;
+  // The days that were open when the draft was saved. Older drafts have all three.
+  days?: DayKey[];
 };
-function readDraft(): Draft | null {
+// Without a closed day's speedups and times.
+function clearDays(form: Entry, days: DayKey[]): Entry {
+  return {
+    ...form,
+    ...Object.fromEntries(days.flatMap((day) => [[SLOTS_KEY[day], []], ...SPEEDUP_FIELDS[day].map((key) => [key, 0])])),
+  };
+}
+function readDraft(days: DayKey[]): Draft | null {
   try {
     const raw = storage.get(DRAFT_KEY);
     if (!raw) return null;
     const d = JSON.parse(raw) as Partial<Draft>;
+    const step = typeof d.step === "number" && d.step >= 0 ? d.step : 0;
     // Ignore drafts from an older version of the form (different fields).
     if (!d.form || !Object.keys(EMPTY_ENTRY).every((k) => k in d.form!)) return null;
     return {
       rawGameId: typeof d.rawGameId === "string" ? d.rawGameId : "",
       lookup: d.lookup ?? null,
-      form: d.form,
-      skipped: Array.isArray(d.skipped) ? d.skipped.filter((x) => DAY_KEYS.includes(x)) : [],
-      step: typeof d.step === "number" && d.step >= 0 && d.step <= DAY_KEYS.length + 1 ? d.step : 0,
+      form: clearDays(d.form, DAY_KEYS.filter((x) => !days.includes(x))),
+      skipped: Array.isArray(d.skipped) ? d.skipped.filter((x) => days.includes(x)) : [],
+      // The steps change with the open days, so go back to the first day if those changed.
+      step: (d.days ?? DAY_KEYS).join() === days.join() && step <= days.length + 1 ? step : Math.min(step, 1),
     };
   } catch {
     return null;
   }
 }
 
-function SignupForm({ onSignedUp }: { onSignedUp: (gameId: string) => void }) {
+function SignupForm({ days, onSignedUp }: { days: DayKey[]; onSignedUp: (gameId: string) => void }) {
   const convex = useConvex();
   const save = useMutation(api.kvk.players.save);
   const lookupPlayer = useAction(api.kvk.lookup.player);
   // Only rendered in the browser (never on the server), so reading the draft here is safe.
-  const [draft] = useState(readDraft);
+  const [draft] = useState(() => readDraft(days));
   const [rawGameId, setRawGameId] = useState(draft?.rawGameId ?? "");
   // Result of checking the game ID, and the ID it was for (typing a new ID clears it).
   const [lookup, setLookup] = useState<{ id: string; result: LookupResult } | null>(draft?.lookup ?? null);
@@ -591,21 +608,16 @@ function SignupForm({ onSignedUp }: { onSignedUp: (gameId: string) => void }) {
   const [skipped, setSkipped] = useState<DayKey[]>(draft?.skipped ?? []);
   const setSkip = (day: DayKey, skip: boolean) => {
     setSkipped((s) => (skip ? [...s, day] : s.filter((d) => d !== day)));
-    if (skip)
-      setForm((f) => ({
-        ...f,
-        [SLOTS_KEY[day]]: [],
-        ...Object.fromEntries(SPEEDUP_FIELDS[day].map((key) => [key, 0])),
-      }));
+    if (skip) setForm((f) => clearDays(f, [day]));
   };
   const [step, setStep] = useState(draft?.step ?? 0);
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
-    storage.set(DRAFT_KEY, JSON.stringify({ rawGameId, lookup, form, skipped, step } satisfies Draft));
-  }, [rawGameId, lookup, form, skipped, step]);
+    storage.set(DRAFT_KEY, JSON.stringify({ rawGameId, lookup, form, skipped, step, days } satisfies Draft));
+  }, [rawGameId, lookup, form, skipped, step, days]);
   const [saving, setSaving] = useState(false);
   const { t } = useLanguage();
-  const steps = [t("step.details"), ...DAY_KEYS.map((d) => t(`day.${d}`)), t("step.review")];
+  const steps = [t("step.details"), ...days.map((d) => t(`day.${d}`)), t("step.review")];
   const gameId = rawGameId.trim();
   const last = steps.length - 1;
 
@@ -617,11 +629,11 @@ function SignupForm({ onSignedUp }: { onSignedUp: (gameId: string) => void }) {
   // Leaving the details step: a game ID that already signed up goes straight to its (final) entry.
   const next = async () => {
     if (step > 0) {
-      const day = DAY_KEYS[step - 1];
+      const day = days[step - 1];
       const picked = form[SLOTS_KEY[day]];
       if (!skipped.includes(day) && picked.length < MIN_SLOTS)
         return void toast.error(t("toast.pickTime", { day: t(`day.${day}`) }));
-      if (step === DAY_KEYS.length && skipped.length === DAY_KEYS.length) return void toast.error(t("toast.allSkipped"));
+      if (step === days.length && skipped.length === days.length) return void toast.error(t("toast.allSkipped"));
       return go(step + 1);
     }
     // Step 1: the game ID must be found in the game, in our kingdom and alliances.
@@ -708,7 +720,7 @@ function SignupForm({ onSignedUp }: { onSignedUp: (gameId: string) => void }) {
           checking={saving}
         />
       )}
-      {DAY_KEYS.map(
+      {days.map(
         (day, i) =>
           step === i + 1 && (
             <DayCard

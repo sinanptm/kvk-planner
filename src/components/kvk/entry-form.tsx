@@ -16,7 +16,6 @@ import {
   TC_MAX_LEVEL,
   TC_MIN_LEVEL,
   tcLabelFull,
-  DAY_KEYS,
   SLOTS_KEY,
   formatDuration,
   localTimeZone,
@@ -25,7 +24,7 @@ import {
 } from "@/lib/kvk";
 import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { useDayDate } from "./day-date";
+import { useDayDate, useOpenDays } from "./day-date";
 import { DurationInput } from "./duration-input";
 import { SlotGrid } from "./slot-grid";
 
@@ -110,11 +109,12 @@ type FieldProps = {
 // All the editable cards of an entry on one page. Used by the admin's edit screen;
 // the player sign-up shows the same cards one step at a time.
 export function EntryFields({ form, set, detailsTitle }: FieldProps & { detailsTitle: string }) {
+  const openDays = useOpenDays();
   return (
     // One card per row; each day card puts its speedups beside its times on wide screens.
     <div className="flex flex-col gap-6">
       <DetailsCard form={form} set={set} step={1} title={detailsTitle} />
-      {DAY_KEYS.map((day, i) => (
+      {openDays.map((day, i) => (
         <DayCard key={day} day={day} form={form} set={set} step={i + 2} />
       ))}
     </div>
@@ -197,11 +197,12 @@ export function DayCard({
   const today = useToday();
   const { t } = useLanguage();
   const date = useDayDate()(day, true);
+  const openDays = useOpenDays();
   const total = SPEEDUP_FIELDS[day].reduce((sum, key) => sum + form[key], 0);
   const slotsKey = SLOTS_KEY[day];
   // Later days can copy the times picked on an earlier day in one tap.
   // Days with the same times as an earlier day get one button, not two.
-  const copyFrom = DAY_KEYS.slice(0, DAY_KEYS.indexOf(day)).filter(
+  const copyFrom = openDays.slice(0, openDays.indexOf(day)).filter(
     (d, i, days) =>
       form[SLOTS_KEY[d]].length > 0 &&
       !days.slice(0, i).some((e) => sameSlots(form[SLOTS_KEY[e]], form[SLOTS_KEY[d]])),

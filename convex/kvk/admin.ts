@@ -11,6 +11,7 @@ import {
   listPlayers,
   listTurns,
   readSettings,
+  requireOpenDay,
   settingsRow,
   withTc,
   turnAt,
@@ -75,6 +76,20 @@ export const updateSettings = mutation({
   },
 });
 
+// Opens or closes appointments for one prep day. Closing hides the day; sign-ups and turns for it are kept.
+export const setDayOpen = mutation({
+  args: { password: v.string(), day: dayValidator, open: v.boolean() },
+  handler: async (ctx, { password, day, open }) => {
+    await requireAccess(ctx, password, "appointments");
+    const row = await settingsRow(ctx);
+    const closedDays = DAY_KEYS.filter((d) => (d === day ? !open : row.closedDays?.includes(d)));
+    if (closedDays.length === DAY_KEYS.length)
+      throw new ConvexError("Keep at least one day open. To stop all sign-ups, close sign-ups instead.");
+    await ctx.db.patch("settings", row._id, { closedDays });
+    return null;
+  },
+});
+
 // Cancels the planned automatic close, if any. Returns the fields to clear on the settings row.
 export async function cancelClose(ctx: MutationCtx, row: Doc<"settings">) {
   if (row.closeJob) {
@@ -114,6 +129,7 @@ export const autoAssign = mutation({
   args: { password: v.string(), day: dayValidator },
   handler: async (ctx, { password, day }) => {
     await requireAccess(ctx, password, "appointments");
+    await requireOpenDay(ctx, day);
     const [players, current] = await Promise.all([listPlayers(ctx), listTurns(ctx, day)]);
     const { turns, waitlist } = assignDay(players, day, current.filter((t) => t.locked));
 
@@ -131,6 +147,7 @@ export const setTurn = mutation({
   handler: async (ctx, { password, day, slot, gameId }) => {
     await requireAccess(ctx, password, "appointments");
     if (!isValidSlot(slot)) throw new ConvexError("Invalid turn.");
+    if (gameId !== null) await requireOpenDay(ctx, day);
 
     const existing = await turnAt(ctx, day, slot);
     if (existing) await ctx.db.delete("assignments", existing._id);

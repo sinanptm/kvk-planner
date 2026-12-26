@@ -14,7 +14,6 @@ import {
   ALLIANCES,
   ALLIANCE_STYLES,
   DAYS,
-  DAY_KEYS,
   SLOTS_KEY,
   type DayKey,
   dayScore,
@@ -41,10 +40,10 @@ type StatusTest = (p: Player, turnOf: TurnOf) => boolean;
 const STATUSES = [
   { key: "not-informed", label: "Not informed", test: (p) => !p.informed },
   { key: "informed", label: "Informed", test: (p) => !!p.informed },
-  { key: "no-d1", label: "No Day 1 turn", test: (p, turnOf) => p.d1Slots.length > 0 && !turnOf(p.gameId, "d1") },
-  { key: "no-d2", label: "No Day 2 turn", test: (p, turnOf) => p.d2Slots.length > 0 && !turnOf(p.gameId, "d2") },
-  { key: "no-d4", label: "No Day 4 turn", test: (p, turnOf) => p.d4Slots.length > 0 && !turnOf(p.gameId, "d4") },
-] as const satisfies readonly { key: string; label: string; test: StatusTest }[];
+  { key: "no-d1", day: "d1", label: "No Day 1 turn", test: (p, turnOf) => p.d1Slots.length > 0 && !turnOf(p.gameId, "d1") },
+  { key: "no-d2", day: "d2", label: "No Day 2 turn", test: (p, turnOf) => p.d2Slots.length > 0 && !turnOf(p.gameId, "d2") },
+  { key: "no-d4", day: "d4", label: "No Day 4 turn", test: (p, turnOf) => p.d4Slots.length > 0 && !turnOf(p.gameId, "d4") },
+] as const satisfies readonly { key: string; day?: DayKey; label: string; test: StatusTest }[];
 const STATUS_KEYS = STATUSES.map((s) => s.key);
 
 const SORTS = [
@@ -67,8 +66,14 @@ export function AdminPlayers({ password, data }: { password: string; data: Dashb
   // Search and alliance filter live in the URL (?q=…&alliance=TEA), so they survive reloads and links.
   const [search, setSearch] = useQueryState("q", parseAsString.withDefault(""));
   const [allianceFilter, setAllianceFilter] = useQueryState("alliance", parseAsStringLiteral(ALLIANCES));
-  const [statusFilter, setStatusFilter] = useQueryState("show", parseAsStringLiteral(STATUS_KEYS));
-  const [sort, setSort] = useQueryState("sort", parseAsStringLiteral(SORT_KEYS).withDefault("signup"));
+  const [urlStatus, setStatusFilter] = useQueryState("show", parseAsStringLiteral(STATUS_KEYS));
+  const [urlSort, setSort] = useQueryState("sort", parseAsStringLiteral(SORT_KEYS).withDefault("signup"));
+  // Closed days have no filter or sort; a link that asks for one shows the plain list.
+  const { openDays } = data.settings;
+  const statuses = STATUSES.filter((s) => !("day" in s) || openDays.includes(s.day));
+  const sorts = SORTS.filter((s) => s.key === "signup" || openDays.includes(s.key));
+  const statusFilter = statuses.some((s) => s.key === urlStatus) ? urlStatus : null;
+  const sort = sorts.some((s) => s.key === urlSort) ? urlSort : "signup";
   const players = [...data.players].sort((a, b) => a._creationTime - b._creationTime);
   const turnOf = (gameId: string, day: DayKey) => data.turns.find((t) => t.gameId === gameId && t.day === day);
 
@@ -80,7 +85,7 @@ export function AdminPlayers({ password, data }: { password: string; data: Dashb
   const turnMessage = (p: (typeof players)[number]) =>
     [
       "KvK turns (UTC)",
-      ...DAY_KEYS.filter((day) => p[SLOTS_KEY[day]].length > 0).map((day) => {
+      ...openDays.filter((day) => p[SLOTS_KEY[day]].length > 0).map((day) => {
         const turn = turnOf(p.gameId, day);
         const date = dayDate(data.settings.startDate, day);
         return `${DAYS[day].label}${date ? ` (${date})` : ""}: ${turn ? slotUtc(turn.slot) : "no turn"}`;
@@ -250,7 +255,7 @@ export function AdminPlayers({ password, data }: { password: string; data: Dashb
           </div>
           <div className="mx-4 flex flex-wrap items-center justify-between gap-2 sm:mx-0">
             <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1.5">
-              {STATUSES.map((s) => {
+              {statuses.map((s) => {
                 const on = statusFilter === s.key;
                 return (
                   <button
@@ -269,7 +274,7 @@ export function AdminPlayers({ password, data }: { password: string; data: Dashb
               })}
             </div>
             <div role="group" aria-label="Sort players" className="flex gap-1 rounded-lg bg-muted p-1">
-              {SORTS.map((s) => (
+              {sorts.map((s) => (
                 <button
                   key={s.key}
                   type="button"
@@ -342,8 +347,11 @@ export function AdminPlayers({ password, data }: { password: string; data: Dashb
                     </ConfirmButton>
                   </div>
                 </div>
-                <div className="grid grid-cols-3 gap-2 sm:w-[26rem] sm:shrink-0">
-                  {DAY_KEYS.map((day) => {
+                <div
+                  className="grid gap-2 sm:shrink-0"
+                  style={{ gridTemplateColumns: `repeat(${openDays.length}, minmax(0, 8.5rem))` }}
+                >
+                  {openDays.map((day) => {
                     const turn = turnOf(p.gameId, day);
                     const picked = p[SLOTS_KEY[day]].length;
                     return (

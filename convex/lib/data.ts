@@ -1,7 +1,7 @@
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { ALLIANCES, MAX_TRUEGOLD, isValidSlot, type DayKey } from "./kvk";
+import { ALLIANCES, DAY_KEYS, MAX_TRUEGOLD, dayLabel, isValidSlot, type DayKey } from "./kvk";
 
 // Upper bounds for reads. A kingdom never has anywhere near this many players.
 export const MAX_PLAYERS = 2000;
@@ -16,6 +16,8 @@ export type Settings = typeof DEFAULT_SETTINGS & {
   startDate: string | null;
   signupsOpen: boolean;
   closesAt: number | null;
+  // The prep days with appointments this KvK, in order.
+  openDays: DayKey[];
   // What players see on their page: their prep entry and turns, and their castle battle team.
   showPrep: boolean;
   battlePublished: boolean;
@@ -24,8 +26,8 @@ export type Settings = typeof DEFAULT_SETTINGS & {
 export async function readSettings(ctx: QueryCtx): Promise<Settings> {
   const row = await ctx.db.query("settings").first();
   if (!row)
-    return { ...DEFAULT_SETTINGS, startDate: null, signupsOpen: true, closesAt: null, showPrep: true, battlePublished: false };
-  const { eventName, schedulePublished, startDate, submissionsOpen, closesAt, prepHidden, battlePublished } = row;
+    return { ...DEFAULT_SETTINGS, startDate: null, signupsOpen: true, closesAt: null, openDays: DAY_KEYS, showPrep: true, battlePublished: false };
+  const { eventName, schedulePublished, startDate, submissionsOpen, closesAt, prepHidden, battlePublished, closedDays } = row;
   return {
     showPrep: !prepHidden,
     battlePublished: battlePublished ?? false,
@@ -34,7 +36,13 @@ export async function readSettings(ctx: QueryCtx): Promise<Settings> {
     startDate: startDate ?? null,
     signupsOpen: submissionsOpen !== false,
     closesAt: closesAt ?? null,
+    openDays: DAY_KEYS.filter((day) => !closedDays?.includes(day)),
   };
+}
+
+export async function requireOpenDay(ctx: QueryCtx, day: DayKey) {
+  const { openDays } = await readSettings(ctx);
+  if (!openDays.includes(day)) throw new ConvexError(`${dayLabel(day)} is closed. Open it on the Overview page first.`);
 }
 
 // A real calendar date written as YYYY-MM-DD.

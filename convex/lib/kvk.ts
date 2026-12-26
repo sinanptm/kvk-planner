@@ -35,6 +35,9 @@ export const MIN_SLOTS = 2;
 
 export const DAY_KEYS: DayKey[] = ["d1", "d2", "d4"];
 
+// "Day 2" for messages.
+export const dayLabel = (day: DayKey) => `Day ${day.slice(1)}`;
+
 export interface PlayerSpeedups {
   gameId: string;
   d1Construction: number;

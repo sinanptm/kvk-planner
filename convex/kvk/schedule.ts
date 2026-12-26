@@ -13,7 +13,7 @@ export const published = query({
     const settings = await readSettings(ctx);
     if (!settings.schedulePublished) return null;
 
-    const turns = await listAllTurns(ctx);
+    const turns = (await listAllTurns(ctx)).filter((t) => settings.openDays.includes(t.day));
     const rows = await Promise.all(
       turns.map(async (t) => {
         const player = await ctx.db

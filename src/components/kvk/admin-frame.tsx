@@ -70,7 +70,8 @@ const dayItem = (day: DayKey, icon: LucideIcon): NavItem => ({
   icon,
   title: `${DAYS[day].label} turns`,
   description: `${DAYS[day].title}: assign the ${DAYS[day].position} turns.`,
-  count: (data) => `${data.turns.filter((t) => t.day === day).length}/${SLOTS.length}`,
+  count: (data) =>
+    data.settings.openDays.includes(day) ? `${data.turns.filter((t) => t.day === day).length}/${SLOTS.length}` : "Closed",
 });
 
 // Every admin page. A new page only needs a line here and a route under src/app/admin.

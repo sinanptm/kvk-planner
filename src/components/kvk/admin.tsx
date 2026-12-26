@@ -33,6 +33,9 @@ const TABS = ["players", "missing", "d1", "d2", "d4"] as const;
 const TAB_CLASS = "flex-1 gap-1.5 lg:flex-none lg:px-6";
 
 // Sign-ups, the schedule and how full each day is, then the players and who hasn't signed up as tabs.
+// One box for the players and one per open day.
+const STAT_COLS: Record<number, string> = { 1: "", 2: "grid-cols-3", 3: "lg:grid-cols-4" };
+
 export function AdminOverview() {
   const { password, data } = useAdmin();
   const router = useRouter();
@@ -55,9 +58,9 @@ export function AdminOverview() {
         </div>
         <PlayerPageCard password={password} data={data} />
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={cn("grid grid-cols-2 gap-3", STAT_COLS[data.settings.openDays.length])}>
         <Stat icon={Users} label="Players signed up" shortLabel="Players" value={data.players.length} />
-        {DAY_KEYS.map((day) => {
+        {data.settings.openDays.map((day) => {
           const filled = data.turns.filter((t) => t.day === day).length;
           return (
             <Link
@@ -101,6 +104,24 @@ export function AdminOverview() {
 
 export function AdminTurnsPage({ day }: { day: DayKey }) {
   const { password, data } = useAdmin();
+  const { busy, setOpen } = useSetDayOpen(password);
+  if (!data.settings.openDays.includes(day))
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-start gap-3">
+          <p className="font-semibold">
+            {DAYS[day].label} · {DAYS[day].title} is closed
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Players can&apos;t sign up for this day or see it. Sign-ups and turns saved before are kept.
+          </p>
+          <Button className="h-10" disabled={busy || !data.access.appointments} onClick={() => void setOpen(day, true)}>
+            <LockOpen data-icon="inline-start" />
+            Open this day
+          </Button>
+        </CardContent>
+      </Card>
+    );
   return <AdminDay password={password} day={day} data={data} />;
 }
 
@@ -373,10 +394,29 @@ function PlayerPageCard({ password, data }: { password: string; data: Dashboard 
   );
 }
 
-// The date of Day 1, shown to players next to each day so they know when to be online. Day 4 follows from it.
+// Opens or closes a prep day, saying what happened.
+function useSetDayOpen(password: string) {
+  const setDayOpen = useMutation(api.kvk.admin.setDayOpen);
+  const [busy, setBusy] = useState(false);
+  const setOpen = async (day: DayKey, open: boolean) => {
+    setBusy(true);
+    try {
+      await setDayOpen({ password, day, open });
+      toast.success(`${DAYS[day].label} · ${DAYS[day].title} is ${open ? "open" : "closed"}.`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, setOpen };
+}
+
+// Which prep days have appointments, and the date of Day 1, shown to players next to each day so they know when to be online. The other days follow from it.
 function EventDates({ password, data }: { password: string; data: Dashboard }) {
   const update = useMutation(api.kvk.admin.updateSettings);
-  const startDate = data.settings.startDate;
+  const { startDate, openDays } = data.settings;
+  const { busy, setOpen } = useSetDayOpen(password);
 
   const save = async (value: string) => {
     // Typing a year digit by digit passes through dates like 0002-11-30; wait for a real one.
@@ -396,10 +436,10 @@ function EventDates({ password, data }: { password: string; data: Dashboard }) {
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
             <CalendarDays className="size-5" />
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">KvK prep dates</p>
+          <div className="min-w-48 flex-1">
+            <p className="font-semibold">KvK prep days</p>
             <p className="text-sm text-muted-foreground">
-              {startDate ? "Players see these next to each day." : "Not set. Players won\u2019t see dates yet."}
+              {startDate ? "Switch off a day you don\u2019t need." : "No date set. Players won\u2019t see dates yet."}
             </p>
           </div>
           <Label className="flex items-center gap-2 text-sm whitespace-nowrap text-muted-foreground">
@@ -413,18 +453,29 @@ function EventDates({ password, data }: { password: string; data: Dashboard }) {
             />
           </Label>
         </div>
-        {startDate && (
-          <div className="grid grid-cols-3 gap-2">
-            {DAY_KEYS.map((day) => (
-              <div key={day} className="rounded-lg bg-muted/60 px-3 py-2">
-                <p className="text-xs text-muted-foreground">
-                  {DAYS[day].label} · {DAYS[day].title}
-                </p>
-                <p className="text-sm font-semibold">{dayDate(startDate, day)}</p>
-              </div>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-col divide-y rounded-lg border">
+          {DAY_KEYS.map((day) => {
+            const open = openDays.includes(day);
+            return (
+              <label key={day} className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
+                <span className={cn("min-w-0 flex-1", !open && "text-muted-foreground")}>
+                  <span className="block text-sm font-medium">
+                    {DAYS[day].label} · {DAYS[day].title}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {open ? (dayDate(startDate, day, "en", true) ?? "No date yet") : "Closed. Players don\u2019t see this day."}
+                  </span>
+                </span>
+                <Switch
+                  checked={open}
+                  disabled={!data.access.appointments || busy || (open && openDays.length === 1)}
+                  onCheckedChange={(next) => void setOpen(day, next)}
+                  aria-label={`Appointments on ${DAYS[day].label}`}
+                />
+              </label>
+            );
+          })}
+        </div>
       </CardContent>
     </Card>
   );
