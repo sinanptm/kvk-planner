@@ -4,7 +4,15 @@ import { TransferSharePage } from "@/components/kvk/transfer-share";
 
 // A share link from the Transfer admin page, opened by someone in another kingdom. It has its own
 // plain layout: our site menu and sign-up are for our kingdom.
-export const metadata: Metadata = { title: "Transfer to Kingdom 2323", robots: { index: false } };
+const title = "Transfer to Kingdom 2323";
+const description = "Add the players from your kingdom who want to transfer to Kingshot Kingdom 2323.";
+export const metadata: Metadata = {
+  title: { absolute: title },
+  description,
+  robots: { index: false },
+  openGraph: { type: "website", siteName: "Kingdom 2323", title, description },
+  twitter: { card: "summary_large_image", title, description },
+};
 
 async function Share({ params }: { params: PageProps<"/transfer/[token]">["params"] }) {
   const { token } = await params;

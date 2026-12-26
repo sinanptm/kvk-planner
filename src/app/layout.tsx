@@ -5,6 +5,7 @@ import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { Analytics } from "@vercel/analytics/next";
 import { ConvexClientProvider } from "@/components/convex-client-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -18,8 +19,10 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Kingdom 2323", template: "%s · Kingdom 2323" },
-  description: "Kingshot kingdom 2323: KvK appointment turns, the schedule and castle battle teams.",
+  metadataBase: new URL(SITE_URL),
+  applicationName: SITE_NAME,
+  title: { default: SITE_NAME, template: `%s · ${SITE_NAME}` },
+  description: "The website of Kingshot Kingdom 2323: KvK appointments, the schedule and transfers.",
   // Stops Google Translate from rewriting the page (see translate="no" below).
   other: { google: "notranslate" },
 };

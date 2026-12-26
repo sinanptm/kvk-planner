@@ -35,6 +35,20 @@ const PERIODS = ["00:00–06:00", "06:00–12:00", "12:00–18:00", "18:00–24:
   slots: SLOTS.slice(i * 12, i * 12 + 12),
 }));
 
+// Also shown while the rest of the page loads, so the page always has its heading.
+export function ScheduleHeader() {
+  const schedule = useQuery(api.kvk.schedule.published);
+  const today = useToday();
+  const { t } = useLanguage();
+  return (
+    <PageHeader
+      eyebrow={schedule?.eventName ?? "KvK"}
+      title={t("schedule.title")}
+      description={`${t("schedule.desc")}${today ? ` ${t("schedule.descLocal", { tz: localTimeZone() })}` : ""}`}
+    />
+  );
+}
+
 export function PublicSchedule() {
   const schedule = useQuery(api.kvk.schedule.published);
   const [gameId] = useStoredString("kvk:gameId");
@@ -57,11 +71,7 @@ export function PublicSchedule() {
 
   return (
     <>
-      <PageHeader
-        eyebrow={schedule?.eventName ?? "KvK"}
-        title={t("schedule.title")}
-        description={`${t("schedule.desc")}${today ? ` ${t("schedule.descLocal", { tz: localTimeZone() })}` : ""}`}
-      />
+      <ScheduleHeader />
 
       {schedule === null && (
         <Card className="py-10 text-center">
