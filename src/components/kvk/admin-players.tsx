@@ -80,10 +80,11 @@ export function AdminPlayers({ password, data }: { password: string; data: Dashb
   const setInformed = useMutation(api.kvk.admin.setInformed);
   const informedCount = players.filter((p) => p.informed).length;
 
-  // Short plain text for in-game chat or DMs: the start time on each day the player picked times for
-  // (skipped days are left out), then a short reminder.
+  // Short plain text for in-game chat or DMs: a greeting by name (no alliance tag), the start time on
+  // each day the player picked times for (skipped days are left out), then a short reminder.
   const turnMessage = (p: (typeof players)[number]) =>
     [
+      `Hey ${p.name},`,
       "KvK turns (UTC)",
       ...openDays.filter((day) => p[SLOTS_KEY[day]].length > 0).map((day) => {
         const turn = turnOf(p.gameId, day);
