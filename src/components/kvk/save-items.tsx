@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Ban, CalendarDays, Gift, Hourglass, PartyPopper, Trophy, UserPlus } from "lucide-react";
+import { ArrowRight, Ban, CalendarDays, Gift, Hourglass, Info, PartyPopper, Trophy, UserPlus } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
@@ -16,6 +16,15 @@ const SAVE: { image: string; label: TranslationKey }[] = [
   { image: "hero-gear", label: "save.heroGear" },
   { image: "research", label: "save.research" },
   { image: "masters", label: "save.masters" },
+];
+
+// What each kind of kingdom may do in a transfer (Century Games, MightPulse and Kingshot Optimizer guides).
+// The power caps are MightPulse's for kingdoms about 176 days old; ours opened on 12 July 2026.
+const RANKS: { label: TranslationKey; ordinary: number; leading: number }[] = [
+  { label: "save.rank.special", ordinary: 3, leading: 0 },
+  { label: "save.rank.normal", ordinary: 35, leading: 20 },
+  { label: "save.rank.places", ordinary: 55, leading: 30 },
+  { label: "save.rank.cap", ordinary: 195_000_000, leading: 97_500_000 },
 ];
 
 const WHY = [
@@ -73,6 +82,7 @@ export function SaveItems() {
           <p className="text-sm sm:text-base">{t("save.tc.desc")}</p>
         </div>
       </section>
+      <WhyWeSave />
       <section className="flex flex-col gap-3 rounded-xl border border-success/50 bg-success/10 p-3 sm:p-4">
         <h2 className="flex items-center gap-2 text-lg font-bold">
           <Gift className="size-5 shrink-0 text-success" />
@@ -92,6 +102,48 @@ export function SaveItems() {
         {t("save.troops")}
       </p>
     </div>
+  );
+}
+
+// An Ordinary and a Leading kingdom side by side.
+function WhyWeSave() {
+  const { t, lang } = useLanguage();
+  // Short in each language: 97.5M, 9750万.
+  const short = new Intl.NumberFormat(lang === "ar" ? "ar-u-nu-latn" : lang, { notation: "compact", maximumFractionDigits: 1 });
+  const number = (n: number) => (lang === "zh" && n > 1e8 ? `${n / 1e8}亿` : short.format(n));
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border bg-card p-3 sm:p-4">
+      <h2 className="flex items-center gap-2 text-lg font-bold">
+        <Info className="size-5 shrink-0 text-primary" />
+        {t("save.rank.title")}
+      </h2>
+      <p className="text-sm sm:text-base">{t("save.rank.desc")}</p>
+      <table className="w-full table-fixed text-sm sm:text-base">
+        <thead>
+          <tr>
+            <td className="w-2/5" />
+            <th scope="col" className="rounded-t-lg bg-success/15 px-1 py-2 font-semibold text-success">
+              {t("save.rank.ordinary")}
+            </th>
+            <th scope="col" className="px-1 py-2 font-semibold text-destructive">
+              {t("save.rank.leading")}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {RANKS.map(({ label, ordinary, leading }) => (
+            <tr key={label} className="border-t">
+              <th scope="row" className="py-2.5 pe-2 text-start font-medium">
+                {t(label)}
+              </th>
+              <td className="bg-success/15 px-1 text-center text-lg font-bold">{number(ordinary)}</td>
+              <td className="px-1 text-center text-lg font-bold text-muted-foreground">{number(leading)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-xs text-muted-foreground">{t("save.rank.note")}</p>
+    </section>
   );
 }
 
