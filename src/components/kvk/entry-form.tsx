@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { CalendarDays, CalendarOff, Check, Copy } from "lucide-react";
+import { CalendarDays, CalendarOff, Check, CircleCheck, Copy, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -282,6 +282,19 @@ export function DayCard({
             {today ? ` ${t("times.hintLocal", { tz: localTimeZone() })}` : ""}
           </p>
         </div>
+        {/* Advice for players signing up; admins filling in an entry don't need it. */}
+        {onSkipChange && (
+          <div className="flex flex-col gap-2 rounded-xl border border-success/50 bg-success/10 p-3 text-sm">
+            <p className="flex items-start gap-2 font-medium">
+              <CircleCheck className="size-5 shrink-0 text-success" />
+              {t("times.tip.more")}
+            </p>
+            <p className="flex items-start gap-2">
+              <TriangleAlert className="size-5 shrink-0 text-warning" />
+              {t("times.tip.online")}
+            </p>
+          </div>
+        )}
         {copyFrom.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {copyFrom.map((d) => {
