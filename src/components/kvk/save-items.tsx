@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Ban, CalendarDays, Gift, Hourglass, Info, PartyPopper, Trophy, UserPlus } from "lucide-react";
+import { ArrowRight, Ban, CalendarDays, CircleCheck, Gift, Hourglass, Info, PartyPopper, Trophy, UserPlus } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
@@ -143,6 +143,27 @@ function WhyWeSave() {
         </tbody>
       </table>
       <p className="text-xs text-muted-foreground">{t("save.rank.note")}</p>
+    </section>
+  );
+}
+
+// Advice on the construction day of the sign-up: only a Town Center that reaches TG5 is worth its migrant score.
+export function TownCenterTip() {
+  const { t } = useLanguage();
+  return (
+    <section className="flex items-center gap-3 rounded-xl border border-warning/50 bg-warning/10 p-3 sm:gap-4 sm:p-4">
+      <ItemImage name="town-center" className="size-14 sm:size-20" />
+      <div className="flex min-w-0 flex-col gap-2">
+        <h2 className="font-bold">{t("save.tg5.title")}</h2>
+        <p className="flex items-start gap-2 text-sm sm:text-base">
+          <CircleCheck className="mt-0.5 size-5 shrink-0 text-success" />
+          {t("save.tg5.yes")}
+        </p>
+        <p className="flex items-start gap-2 text-sm sm:text-base">
+          <Hourglass className="mt-0.5 size-5 shrink-0 text-warning" />
+          {t("save.tg5.no")}
+        </p>
+      </div>
     </section>
   );
 }

@@ -48,7 +48,7 @@ import { cn } from "@/lib/utils";
 import { PlayerName } from "./alliance-tag";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SaveItemsNotice } from "./save-items";
+import { SaveItemsNotice, TownCenterTip } from "./save-items";
 import { useDayDate, useOpenDays } from "./day-date";
 import { DayCard, EMPTY_ENTRY, SPEEDUP_FIELDS, useEntryForm, type Entry } from "./entry-form";
 
@@ -720,6 +720,7 @@ function SignupForm({ days, onSignedUp }: { days: DayKey[]; onSignedUp: (gameId:
           checking={saving}
         />
       )}
+      {days[step - 1] === "d1" && <TownCenterTip />}
       {days.map(
         (day, i) =>
           step === i + 1 && (
