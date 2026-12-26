@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ClipboardPen, ShieldCheck } from "lucide-react";
+import { ArrowRightLeft, CalendarDays, ClipboardPen, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLanguage } from "@/lib/i18n";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 const LINKS = [
   { href: "/", label: "nav.signup", icon: ClipboardPen },
   { href: "/schedule", label: "nav.schedule", icon: CalendarDays },
+  { href: "/transfers", label: "nav.transfers", icon: ArrowRightLeft },
   { href: "/admin", label: "nav.admin", icon: ShieldCheck },
 ] as const;
 
@@ -17,7 +18,7 @@ export function SiteNav() {
   const pathname = usePathname();
   const { t } = useLanguage();
   return (
-    <nav className="flex gap-0.5 rounded-xl bg-muted p-1 min-[360px]:gap-1">
+    <nav className="flex min-w-0 gap-0.5 overflow-x-auto rounded-xl bg-muted p-1 min-[360px]:gap-1">
       {LINKS.map(({ href, label, icon: Icon }) => {
         const active = pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
         return (
@@ -26,7 +27,7 @@ export function SiteNav() {
             href={href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-[13px] whitespace-nowrap font-medium text-muted-foreground transition-colors hover:text-foreground min-[360px]:px-2.5 sm:px-3 sm:text-sm",
+              "flex flex-auto items-center justify-center gap-1.5 rounded-lg px-1.5 py-1.5 text-[13px] whitespace-nowrap font-medium text-muted-foreground transition-colors hover:text-foreground sm:px-3 sm:text-sm",
               active && "bg-background text-foreground shadow-sm",
             )}
           >

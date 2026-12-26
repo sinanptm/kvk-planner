@@ -13,9 +13,10 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { copyText, errorMessage } from "@/lib/client";
-import { searchPlayers } from "@/lib/kvk";
+import { ALLIANCES, searchPlayers, tcLabel } from "@/lib/kvk";
 import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-frame";
+import { formatPower } from "./admin-transfers";
 import { AllianceTag } from "./alliance-tag";
 import { ConfirmButton } from "./confirm-button";
 import { PasswordExpired } from "./password-expired";
@@ -205,7 +206,7 @@ export function WarningList({ password, canEdit, players }: { password: string; 
       {canEdit && (
         <>
           <Dialog open={adding} onOpenChange={setAdding}>
-            <DialogContent className="max-w-md gap-4 p-5">
+            <DialogContent className="max-w-lg gap-4 p-5">
               {adding && (
                 <AddPlayer password={password} listed={players} events={events} onClose={() => setAdding(false)} onSaved={showAll} />
               )}
@@ -601,8 +602,20 @@ function MarkForm({
 
 // ---- Adding a player ----
 
-// Finds a player in our alliances' saved member lists, or anyone in our kingdom by game ID, then asks
-// for the event and date of their 1st warning.
+type Member = Found & { rank: string; power: number; tcLevel: number };
+const SORTS = { power: "Power", rank: "Rank", name: "Name" } as const;
+type Sort = keyof typeof SORTS;
+const byPower = (a: Member, b: Member) => b.power - a.power || a.name.localeCompare(b.name);
+const SORTERS: Record<Sort, (a: Member, b: Member) => number> = {
+  power: byPower,
+  // R5 first.
+  rank: (a, b) => b.rank.localeCompare(a.rank) || byPower(a, b),
+  name: (a, b) => a.name.localeCompare(b.name),
+};
+const MEMBER_PAGE = 50;
+
+// Lists the saved members of our alliances to pick from, by alliance or search, or finds anyone in our
+// kingdom by game ID. Then asks for the event and date of their 1st warning.
 function AddPlayer({
   password,
   listed,
@@ -623,13 +636,34 @@ function AddPlayer({
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<Found | null>(null);
 
-  const members = useMemo<Found[]>(
-    () => (rosters ?? []).flatMap((r) => r.members.map((m) => ({ gameId: m.gameId, name: m.name, alliance: r.alliance }))),
+  const [alliance, setAlliance] = useState<string | null>(null);
+  const [sort, setSort] = useState<Sort>("power");
+  const [limit, setLimit] = useState(MEMBER_PAGE);
+
+  const members = useMemo<Member[]>(
+    () =>
+      (rosters ?? []).flatMap((r) =>
+        r.members.map((m) => ({
+          gameId: m.gameId,
+          name: m.name,
+          alliance: r.alliance,
+          rank: m.rank,
+          power: m.power ?? 0,
+          tcLevel: m.tcLevel,
+        })),
+      ),
     [rosters],
   );
   const stepOf = useMemo(() => new Map(listed.map((p) => [p.gameId, p.step])), [listed]);
   const id = query.trim();
-  const results = id ? searchPlayers(members, query).slice(0, 6) : [];
+  // A search puts exact matches first, each part in the chosen order.
+  const matches = useMemo(() => {
+    const inAlliance = members.filter((m) => !alliance || m.alliance === alliance);
+    return searchPlayers(inAlliance.sort(SORTERS[sort]), query);
+  }, [members, alliance, query, sort]);
+  const results = matches.slice(0, limit);
+  // Back to the top of a new list.
+  const listKey = `${alliance}|${sort}|${query}`;
   const isId = /^\d{3,15}$/.test(id);
 
   const lookUp = async () => {
@@ -665,7 +699,8 @@ function AddPlayer({
           events={events}
           onClose={onClose}
           onSave={async (mark) => {
-            await add({ password, ...picked, ...mark });
+            const { gameId, name, alliance: tag } = picked;
+            await add({ password, gameId, name, alliance: tag, ...mark });
             onSaved();
           }}
         />
@@ -676,22 +711,69 @@ function AddPlayer({
     <>
       <div className="flex flex-col gap-1">
         <DialogTitle>Add player</DialogTitle>
-        <DialogDescription>Find a player of our kingdom to give them a 1st warning.</DialogDescription>
+        <DialogDescription>Pick an alliance and tap the player to give them a 1st warning.</DialogDescription>
       </div>
       <div className="relative">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          autoFocus
           type="search"
           className="h-11 pl-9"
-          placeholder="Name or game ID"
+          placeholder="Search name or game ID"
           aria-label="Player's name or game ID"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setLimit(MEMBER_PAGE);
+          }}
         />
       </div>
+      <div role="group" aria-label="Alliance" className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+        {[null, ...ALLIANCES].map((tag) => (
+          <button
+            key={tag ?? "all"}
+            type="button"
+            aria-pressed={alliance === tag}
+            onClick={() => {
+              setAlliance(tag);
+              setLimit(MEMBER_PAGE);
+            }}
+            className={cn(
+              "flex h-10 items-center justify-center gap-1.5 rounded-lg border text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/60",
+              alliance === tag ? "border-foreground/50 bg-secondary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            {tag ? <AllianceTag alliance={tag} /> : "All"}
+            <span className="text-xs tabular-nums">{tag ? members.filter((m) => m.alliance === tag).length : members.length}</span>
+          </button>
+        ))}
+      </div>
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <p aria-live="polite" className="text-sm whitespace-nowrap text-muted-foreground tabular-nums">
+          {rosters ? `${matches.length} ${matches.length === 1 ? "player" : "players"}` : "Loading players…"}
+        </p>
+        <div role="group" aria-label="Sort by" className="flex items-center gap-1">
+          <span aria-hidden className="mr-1 hidden text-sm text-muted-foreground sm:inline">
+            Sort
+          </span>
+          {(Object.keys(SORTS) as Sort[]).map((key) => (
+            <Button
+              key={key}
+              type="button"
+              variant={sort === key ? "secondary" : "ghost"}
+              aria-pressed={sort === key}
+              className={cn(sort !== key && "text-muted-foreground")}
+              onClick={() => {
+                setSort(key);
+                setLimit(MEMBER_PAGE);
+              }}
+            >
+              {SORTS[key]}
+            </Button>
+          ))}
+        </div>
+      </div>
       {results.length > 0 && (
-        <ul aria-label="Players found" className="divide-y overflow-hidden rounded-lg border">
+        <ul key={listKey} aria-label="Players" className="h-[min(22rem,40dvh)] shrink-0 divide-y overflow-y-auto overscroll-contain rounded-lg border">
           {results.map((m) => {
             const step = stepOf.get(m.gameId);
             return (
@@ -700,32 +782,53 @@ function AddPlayer({
                   type="button"
                   disabled={!!step}
                   onClick={() => setPicked(m)}
-                  className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm outline-none enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:ring-inset"
+                  className="flex min-h-13 w-full items-center gap-3 px-3 py-2 text-left text-sm outline-none enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:ring-inset"
                 >
-                  <AllianceTag alliance={m.alliance} />
-                  <span className={cn("min-w-0 flex-1 truncate font-medium", step && "text-muted-foreground")}>{m.name}</span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex items-center gap-1.5">
+                      <AllianceTag alliance={m.alliance} />
+                      <span dir="auto" className={cn("truncate text-base font-medium", step && "text-muted-foreground")}>
+                        {m.name}
+                      </span>
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {[m.rank, m.tcLevel > 0 && tcLabel(m.tcLevel), `ID ${m.gameId}`].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
                   {step ? (
-                    <span className="text-muted-foreground">On the list</span>
+                    <span className="shrink-0 text-muted-foreground">On the list</span>
                   ) : (
                     <>
-                      <span className="font-mono text-xs text-muted-foreground">{m.gameId}</span>
-                      <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+                      <span className="shrink-0 font-semibold tabular-nums">{formatPower(m.power)}</span>
+                      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                     </>
                   )}
                 </button>
               </li>
             );
           })}
+          {matches.length > results.length && (
+            <li className="p-2">
+              <Button type="button" variant="outline" className="h-10 w-full" onClick={() => setLimit(limit + MEMBER_PAGE)}>
+                Show more
+              </Button>
+            </li>
+          )}
         </ul>
       )}
-      {isId && !results.some((m) => m.gameId === id) && (
+      {isId && !members.some((m) => m.gameId === id) && (
         <Button type="button" variant="outline" className="h-10 self-start" disabled={busy || stepOf.has(id)} onClick={() => void lookUp()}>
           <Search />
           {stepOf.has(id) ? "Already on the list" : busy ? "Looking up…" : `Find ID ${id} in the game`}
         </Button>
       )}
       {id && !isId && results.length === 0 && rosters && (
-        <p className="text-sm text-muted-foreground">Nobody in our alliances matches. Try their game ID.</p>
+        <p className="text-sm text-muted-foreground">Nobody in {alliance ?? "our alliances"} matches. Try {alliance ? "All or " : ""}their game ID.</p>
+      )}
+      {rosters && members.length === 0 && !id && (
+        <p className="text-sm text-muted-foreground">
+          The member lists aren&apos;t loaded yet. Press “Update from game” on the Overview page, or type a game ID.
+        </p>
       )}
       <DialogClose render={<Button type="button" variant="ghost" className="h-10 self-end" />}>Cancel</DialogClose>
     </>

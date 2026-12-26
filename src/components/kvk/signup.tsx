@@ -48,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { PlayerName } from "./alliance-tag";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SaveItemsNotice } from "./save-items";
 import { useDayDate } from "./day-date";
 import { DayCard, EMPTY_ENTRY, SPEEDUP_FIELDS, useEntryForm, type Entry } from "./entry-form";
 
@@ -81,6 +82,7 @@ export function KvkSignup() {
         title={settings && !settings.showPrep ? t("castle.title") : t("signup.title")}
         description={settings && !settings.showPrep ? t("castle.desc") : t("signup.desc")}
       />
+      <SaveItemsNotice />
       {loading || settings === undefined ? null : gameId && (entry || battle) ? (
         <PlayerArea
           gameId={gameId}
