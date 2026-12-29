@@ -93,7 +93,7 @@ export function AdminKingdomsPage() {
   const job = useQuery(api.kvk.kingdoms.progress, { password });
   const refresh = useMutation(api.kvk.kingdoms.refresh);
   const [starting, setStarting] = useState(false);
-  const [sort, setSort] = useState<{ metric: KingdomMetric; reversed: boolean }>({ metric: "top20", reversed: false });
+  const [sort, setSort] = useState<{ metric: KingdomMetric; reversed: boolean }>({ metric: "top100", reversed: false });
   const [search, setSearch] = useState("");
   // The snapshot on show and the one it is compared with. Null means the newest, and the one before it.
   const [shownId, setShownId] = useState<string | null>(null);

@@ -6,7 +6,7 @@ export const GROUP_LAST = 2347;
 export const GROUP_SIZE = GROUP_LAST - GROUP_FIRST + 1;
 
 // The numbers shown for each kingdom. Higher is better for all of them.
-export const KINGDOM_METRICS = ["top20", "top100", "mystic", "power"] as const;
+export const KINGDOM_METRICS = ["top100", "top20", "mystic", "power"] as const;
 export type KingdomMetric = (typeof KINGDOM_METRICS)[number];
 // Null when a snapshot doesn't have the number.
 export type KingdomScores = { kid: number; name?: string } & Record<KingdomMetric, number | null>;
