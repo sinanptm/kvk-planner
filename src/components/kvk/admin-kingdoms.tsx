@@ -11,10 +11,21 @@ import {
   type KingdomMetric,
   type RankedKingdom,
 } from "@convex/lib/kingdoms";
+import type { Id } from "@convex/_generated/dataModel";
 import { useMutation, useQuery } from "convex/react";
-import { ArrowDown, ArrowUp, RefreshCw, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, RefreshCw, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -31,7 +42,7 @@ const METRICS: Record<KingdomMetric, { label: string; hint: string }> = {
   power: { label: "Overall power", hint: "Total power of the whole kingdom" },
 };
 
-type Snapshot = { id: string; at: number; ranked: RankedKingdom[] };
+type Snapshot = { id: Id<"kingdomSnapshots">; at: number; ranked: RankedKingdom[] };
 
 const formatValue = (n: number) => (Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n.toLocaleString("en-US"));
 const formatChange = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${formatValue(Math.abs(n))}`;
@@ -99,6 +110,7 @@ export function AdminKingdomsPage() {
   const [shownId, setShownId] = useState<string | null>(null);
   const [beforeId, setBeforeId] = useState<string | null>(null);
   const [openKid, setOpenKid] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Newest first.
   const snapshots = useMemo<Snapshot[]>(() => (data ?? []).map((s) => ({ id: s.id, at: s.at, ranked: rankKingdoms(s.kingdoms) })), [data]);
@@ -183,6 +195,12 @@ export function AdminKingdomsPage() {
             <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:flex-wrap sm:items-end">
               <SnapshotPicker label="Show" value={shown.id} snapshots={snapshots} onChange={setShownId} />
               {before && <SnapshotPicker label="Compare with" value={before.id} snapshots={older} onChange={setBeforeId} />}
+              {canEdit && (
+                <Button variant="outline" className="h-9" onClick={() => setDeleting(true)}>
+                  <Trash2 />
+                  Delete refreshes
+                </Button>
+              )}
               <div className="relative sm:ml-auto sm:w-56">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -271,7 +289,94 @@ export function AdminKingdomsPage() {
           {openKid !== null && <KingdomHistory kid={openKid} snapshots={snapshots} />}
         </DialogContent>
       </Dialog>
+      <Dialog open={deleting} onOpenChange={setDeleting}>
+        <DialogContent className="max-w-md gap-4 p-4 sm:p-5">
+          <DeleteSnapshots password={password} snapshots={snapshots} onDone={() => setDeleting(false)} />
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+// Pick saved refreshes and delete them, after a confirmation.
+function DeleteSnapshots({ password, snapshots, onDone }: { password: string; snapshots: Snapshot[]; onDone: () => void }) {
+  const remove = useMutation(api.kvk.kingdoms.remove);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // Another admin may have deleted some of them in the meantime.
+  const chosen = snapshots.filter((s) => picked.has(s.id));
+  const count = `${chosen.length} ${chosen.length === 1 ? "refresh" : "refreshes"}`;
+
+  const toggle = (id: string) =>
+    setPicked((old) => {
+      const next = new Set(old);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      const deleted = await remove({ password, ids: chosen.map((s) => s.id) });
+      toast.success(`Deleted ${deleted} ${deleted === 1 ? "refresh" : "refreshes"}.`);
+      setConfirming(false);
+      onDone();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <DialogTitle>Delete saved refreshes</DialogTitle>
+        <DialogDescription>Pick the ones you don&apos;t need. The others stay, and are compared with each other.</DialogDescription>
+      </div>
+      {snapshots.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing saved.</p>
+      ) : (
+        <ul className="max-h-80 divide-y overflow-y-auto rounded-lg ring-1 ring-foreground/10">
+          {snapshots.map((s, i) => (
+            <li key={s.id}>
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm tabular-nums hover:bg-muted/50">
+                <input type="checkbox" checked={picked.has(s.id)} onChange={() => toggle(s.id)} className="size-4 accent-primary" />
+                {formatTime(s.at)}
+                {i === 0 && <span className="ml-auto text-xs text-muted-foreground">Newest</span>}
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button variant="destructive" disabled={chosen.length === 0} onClick={() => setConfirming(true)}>
+          <Trash2 />
+          {chosen.length === 0 ? "Delete" : `Delete ${count}`}
+        </Button>
+      </div>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {count}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {chosen.length === snapshots.length ? "This deletes the whole history. " : ""}The numbers from {chosen.length === 1 ? "it" : "them"} can&apos;t be
+              brought back.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Keep</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={busy || chosen.length === 0} onClick={() => void confirm()}>
+              {busy ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 

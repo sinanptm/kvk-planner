@@ -296,7 +296,8 @@ export default defineSchema({
   }).index("by_gameId", ["gameId"]),
 
   // Every refresh of the kingdom ranking: the 52 kingdoms of our transfer group at that moment, from the
-  // MightPulse API (see kvk/kingdoms.ts). Never overwritten, so progress can be followed.
+  // MightPulse API (see kvk/kingdoms.ts). Never overwritten, so progress can be followed;
+  // admins can delete the ones they don't need.
   kingdomSnapshots: defineTable({
     at: v.number(),
     kingdoms: kingdomScores,

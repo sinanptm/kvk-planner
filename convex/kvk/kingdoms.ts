@@ -7,7 +7,7 @@ import { kingdomScores } from "../schema";
 import { asNumber, asRecord, asString, callApi } from "./lookup";
 
 // Ranking of the kingdoms in our transfer group, from the MightPulse API. Every refresh adds a snapshot
-// and none is overwritten, so the admins can follow how each kingdom progresses. One request gives every
+// and none is overwritten (admins can delete the ones they don't need), so the admins can follow how each kingdom progresses. One request gives every
 // kingdom's power and Mystic Trial; the top 20 and top 100 migrant totals need a request per kingdom.
 // Those are spread out: the API allows 60 requests a minute and sign-ups use the same key.
 
@@ -53,6 +53,22 @@ export const refresh = mutation({
     else await ctx.db.insert("kingdomRefresh", next);
     await ctx.scheduler.runAfter(0, internal.kvk.kingdoms.load, { startedAt: now });
     return null;
+  },
+});
+
+// Deletes the chosen snapshots for good. One that is already gone is skipped.
+export const remove = mutation({
+  args: { password: v.string(), ids: v.array(v.id("kingdomSnapshots")) },
+  handler: async (ctx, { password, ids }) => {
+    await requireAccess(ctx, password, "transfer");
+    if (ids.length > MAX_SHOWN) throw new ConvexError(`Delete at most ${MAX_SHOWN} refreshes at once.`);
+    let deleted = 0;
+    for (const id of new Set(ids)) {
+      if (!(await ctx.db.get("kingdomSnapshots", id))) continue;
+      await ctx.db.delete("kingdomSnapshots", id);
+      deleted++;
+    }
+    return deleted;
   },
 });
 
