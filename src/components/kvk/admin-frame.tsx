@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Swords,
   TriangleAlert,
+  Trophy,
   UserRoundCog,
   type LucideIcon,
 } from "lucide-react";
@@ -120,6 +121,13 @@ const NAV: { group: string; items: NavItem[] }[] = [
         icon: ArrowRightLeft,
         title: "Kingdom transfer",
         description: "Players moving into our kingdom: power, server, invite and status.",
+      },
+      {
+        href: "/admin/kingdoms",
+        label: "Kingdom ranking",
+        icon: Trophy,
+        title: "Kingdom ranking",
+        description: "How every kingdom in our transfer group ranks, and how it changes.",
       },
       {
         href: "/admin/warnings",

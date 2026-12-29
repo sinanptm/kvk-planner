@@ -27,6 +27,19 @@ export const napStep = v.union(v.literal(1), v.literal(2), v.literal(3), v.liter
 
 export const ratioValidator = v.object({ infantry: v.number(), cavalry: v.number(), archer: v.number() });
 
+export const kingdomScores = v.array(
+  v.object({
+    kid: v.number(),
+    name: v.optional(v.string()),
+    // Total power of the kingdom, and the Mystic Trial total of its top 100.
+    power: v.number(),
+    mystic: v.number(),
+    // Average migrant score of its 10 and 20 strongest governors.
+    top10: v.number(),
+    top20: v.number(),
+  }),
+);
+
 export default defineSchema({
   // KvK Appointment Planner. Speedups are stored in minutes, slots are 0–47 (30-minute turns from 00:00 UTC).
   players: defineTable({
@@ -278,4 +291,21 @@ export default defineSchema({
     // above the current one. Missing for players saved before it existed (see timelineOf in lib/nap.ts).
     timeline: v.optional(v.array(v.object({ step: napStep, date: v.string(), event: v.optional(v.string()) }))),
   }).index("by_gameId", ["gameId"]),
+
+  // Every refresh of the kingdom ranking: the 52 kingdoms of our transfer group at that moment, from the
+  // MightPulse API (see kvk/kingdoms.ts). Never overwritten, so progress can be followed.
+  kingdomSnapshots: defineTable({
+    at: v.number(),
+    kingdoms: kingdomScores,
+  }),
+
+  // Single row: the running or last refresh of the kingdom ranking.
+  kingdomRefresh: defineTable({
+    running: v.boolean(),
+    startedAt: v.number(),
+    // Kingdoms loaded so far.
+    done: v.number(),
+    // Why the last refresh failed.
+    error: v.optional(v.string()),
+  }),
 });
