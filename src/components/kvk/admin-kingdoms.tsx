@@ -25,53 +25,63 @@ import { cn } from "@/lib/utils";
 import { useAdmin } from "./admin-frame";
 
 const METRICS: Record<KingdomMetric, { label: string; hint: string }> = {
-  top20: { label: "Top 20 migrant", hint: "Average migrant score of the 20 strongest governors" },
-  top10: { label: "Top 10 migrant", hint: "Average migrant score of the 10 strongest governors" },
+  top20: { label: "Top 20 migrant", hint: "Migrant scores of the 20 strongest governors, added up" },
+  top100: { label: "Top 100 migrant", hint: "Migrant scores of the 100 strongest governors, added up" },
   mystic: { label: "Mystic Trial", hint: "Mystic Trial total of the top 100" },
   power: { label: "Overall power", hint: "Total power of the whole kingdom" },
 };
 
 type Snapshot = { id: string; at: number; ranked: RankedKingdom[] };
 
-const formatValue = (n: number) => (Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n.toLocaleString("en-US"));
+const formatValue = (n: number) => (Math.abs(n) >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : Math.abs(n) >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n.toLocaleString("en-US"));
 const formatChange = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : "±"}${formatValue(Math.abs(n))}`;
 const formatTime = (ms: number) =>
   new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 const kingdomOf = (snapshot: Snapshot | undefined, kid: number) => snapshot?.ranked.find((k) => k.kid === kid);
 
-// One number with its position, and what changed since an earlier snapshot.
-function Score({
-  now,
-  before,
-  metric,
-  position = true,
-}: {
-  now: RankedKingdom;
-  before?: RankedKingdom;
-  metric: KingdomMetric;
-  position?: boolean;
-}) {
-  const moved = before ? before.ranks[metric] - now.ranks[metric] : 0;
-  const change = before ? now[metric] - before[metric] : 0;
+// Position in the group, with how many places it moved since an earlier snapshot.
+function Position({ now, before, metric }: { now: RankedKingdom; before?: RankedKingdom; metric: KingdomMetric }) {
+  const rank = now.ranks[metric];
+  const earlier = before?.ranks[metric] ?? null;
+  const moved = rank !== null && earlier !== null ? earlier - rank : 0;
+  if (rank === null) return null;
   return (
-    <div className="flex flex-col items-end tabular-nums">
-      <span>
-        {formatValue(now[metric])}
-        {position && <span className="ml-1.5 inline-block w-7 text-muted-foreground">#{now.ranks[metric]}</span>}
-      </span>
-      {before && (
-        <span className="flex items-center text-xs text-muted-foreground">
-          {formatChange(change)}
-          <span
-            className={cn("ml-1.5 inline-flex w-7 items-center justify-end", moved > 0 && "text-success", moved < 0 && "text-destructive")}
-            aria-label={moved > 0 ? `up ${moved}` : moved < 0 ? `down ${-moved}` : "same position"}
-          >
-            {moved > 0 ? <ArrowUp className="size-3" /> : moved < 0 ? <ArrowDown className="size-3" /> : "="}
-            {moved !== 0 && Math.abs(moved)}
-          </span>
+    <span className="inline-flex items-center gap-1">
+      #{rank}
+      {moved !== 0 && (
+        <span
+          className={cn("inline-flex items-center font-medium", moved > 0 ? "text-success" : "text-destructive")}
+          aria-label={moved > 0 ? `up ${moved}` : `down ${-moved}`}
+        >
+          {moved > 0 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}
+          {Math.abs(moved)}
         </span>
       )}
+    </span>
+  );
+}
+
+// How much the number itself changed. Nothing when it is the same or can't be compared.
+function Change({ now, before, metric }: { now: RankedKingdom; before?: RankedKingdom; metric: KingdomMetric }) {
+  const value = now[metric];
+  const earlier = before?.[metric] ?? null;
+  if (value === null || earlier === null || value === earlier) return null;
+  return <span>{formatChange(value - earlier)}</span>;
+}
+
+function Score({ now, before, metric }: { now: RankedKingdom; before?: RankedKingdom; metric: KingdomMetric }) {
+  const value = now[metric];
+  if (value === null) return <div className="text-right text-muted-foreground">Not saved</div>;
+  return (
+    <div className="flex flex-col items-end tabular-nums">
+      <span className="text-base font-semibold" title={value.toLocaleString("en-US")}>
+        {formatValue(value)}
+      </span>
+      <span className="flex gap-2 text-xs text-muted-foreground">
+        <Change now={now} before={before} metric={metric} />
+        <Position now={now} before={before} metric={metric} />
+      </span>
     </div>
   );
 }
@@ -116,7 +126,7 @@ export function AdminKingdomsPage() {
   const q = search.trim().toLowerCase();
   const rows = (shown?.ranked ?? [])
     .filter((k) => `${k.kid} ${k.name ?? ""}`.toLowerCase().includes(q))
-    .sort((a, b) => (a.ranks[sort.metric] - b.ranks[sort.metric]) * (sort.reversed ? -1 : 1) || a.kid - b.kid);
+    .sort((a, b) => ((a.ranks[sort.metric] ?? 0) - (b.ranks[sort.metric] ?? 0)) * (sort.reversed ? -1 : 1) || a.kid - b.kid);
   const ours = kingdomOf(shown, KINGDOM_ID);
 
   return (
@@ -153,16 +163,17 @@ export function AdminKingdomsPage() {
           {ours && (
             <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               {KINGDOM_METRICS.map((metric) => (
-                <div key={metric} className="flex items-end justify-between gap-2 rounded-xl bg-card p-3 ring-1 ring-foreground/10">
-                  <div>
-                    <dt className="text-xs text-muted-foreground">
-                      {KINGDOM_ID} · {METRICS[metric].label}
-                    </dt>
-                    <dd className="text-2xl font-bold tabular-nums">#{ours.ranks[metric]}</dd>
-                  </div>
-                  <span className="hidden text-sm sm:block">
-                    <Score now={ours} before={kingdomOf(before, KINGDOM_ID)} metric={metric} position={false} />
-                  </span>
+                <div key={metric} className="rounded-xl bg-card p-3 tabular-nums ring-1 ring-foreground/10">
+                  <dt className="text-xs text-muted-foreground">
+                    {KINGDOM_ID} · {METRICS[metric].label}
+                  </dt>
+                  <dd>
+                    <p className="text-2xl font-bold">{ours[metric] === null ? "Not saved" : formatValue(ours[metric])}</p>
+                    <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+                      <Position now={ours} before={kingdomOf(before, KINGDOM_ID)} metric={metric} />
+                      <Change now={ours} before={kingdomOf(before, KINGDOM_ID)} metric={metric} />
+                    </p>
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -219,7 +230,7 @@ export function AdminKingdomsPage() {
                   return (
                     <TableRow key={k.kid} className={cn(us && "bg-accent hover:bg-accent")}>
                       <TableCell className={cn("sticky left-0 z-10 pl-3", us ? "bg-accent" : "bg-card")}>
-                        <span className="inline-block w-7 text-muted-foreground tabular-nums">{k.ranks[sort.metric]}</span>
+                        <span className="inline-block w-7 text-muted-foreground tabular-nums">{k.ranks[sort.metric] ?? "–"}</span>
                         <button
                           type="button"
                           onClick={() => setOpenKid(k.kid)}
@@ -249,7 +260,7 @@ export function AdminKingdomsPage() {
             </Table>
           </section>
           <p className="max-w-prose text-xs text-muted-foreground">
-            Migrant scores are averages of each kingdom&apos;s strongest governors. The game picks Leading kingdoms by the top 20. Click a kingdom to see
+            Migrant numbers are the scores of each kingdom&apos;s 20 or 100 strongest governors added up. The game picks Leading kingdoms by the top 20. Click a kingdom to see
             its history.
           </p>
         </>

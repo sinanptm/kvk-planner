@@ -1,14 +1,14 @@
-import { ConvexError, v } from "convex/values";
+import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalAction, internalMutation, mutation, query } from "../_generated/server";
 import { getAccess, requireAccess } from "../lib/access";
-import { GROUP_FIRST, GROUP_LAST, GROUP_SIZE, type KingdomScores } from "../lib/kingdoms";
+import { GROUP_FIRST, GROUP_LAST, GROUP_SIZE, readKingdom } from "../lib/kingdoms";
 import { kingdomScores } from "../schema";
 import { asNumber, asRecord, asString, callApi } from "./lookup";
 
 // Ranking of the kingdoms in our transfer group, from the MightPulse API. Every refresh adds a snapshot
 // and none is overwritten, so the admins can follow how each kingdom progresses. One request gives every
-// kingdom's power and Mystic Trial; the top 10 and top 20 migrant averages need a request per kingdom.
+// kingdom's power and Mystic Trial; the top 20 and top 100 migrant totals need a request per kingdom.
 // Those are spread out: the API allows 60 requests a minute and sign-ups use the same key.
 
 const PAUSE = 1500;
@@ -24,7 +24,7 @@ export const history = query({
   handler: async (ctx, { password }) => {
     if (!(await getAccess(ctx, password))) return null;
     const rows = await ctx.db.query("kingdomSnapshots").order("desc").take(MAX_SHOWN);
-    return rows.map((r) => ({ id: r._id, at: r.at, kingdoms: r.kingdoms }));
+    return rows.map((r) => ({ id: r._id, at: r.at, kingdoms: r.kingdoms.map(readKingdom) }));
   },
 });
 
@@ -71,31 +71,31 @@ async function getBody(path: string) {
   throw new ConvexError("MightPulse didn't answer. Nothing was saved. Try again in a few minutes.");
 }
 
-const average = (scores: number[]) => Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+const total = (scores: number[]) => scores.reduce((a, b) => a + b, 0);
 
-async function loadKingdoms(onProgress: (done: number) => Promise<unknown>): Promise<KingdomScores[]> {
+async function loadKingdoms(onProgress: (done: number) => Promise<unknown>): Promise<Infer<typeof kingdomScores>> {
   const body = await getBody(`/kingdoms?page=1&size=96&q=${GROUP_FIRST}-${GROUP_LAST}`);
   const cards = new Map((Array.isArray(body.kingdoms) ? body.kingdoms.map(asRecord) : []).map((k) => [asNumber(k.kid), k]));
-  const kingdoms: KingdomScores[] = [];
+  const kingdoms: Infer<typeof kingdomScores> = [];
   for (let kid = GROUP_FIRST; kid <= GROUP_LAST; kid++) {
     const card = cards.get(kid) ?? {};
-    const board = asRecord((await getBody(`/kingdoms/${kid}/ranks?board=migrant_score&limit=20`)).board).rows;
+    const board = asRecord((await getBody(`/kingdoms/${kid}/ranks?board=migrant_score&limit=100`)).board).rows;
     const scores = (Array.isArray(board) ? board : [])
       .map((r) => asNumber(asRecord(r).score))
       .sort((a, b) => b - a)
-      .slice(0, 20);
+      .slice(0, 100);
     const power = asNumber(card.power);
     const mystic = asNumber(card.mystic_trial);
     // A gap would give every kingdom a wrong position, so an incomplete snapshot is never saved.
-    if (scores.length < 20 || !power || !mystic)
+    if (scores.length < 100 || scores.includes(0) || !power || !mystic)
       throw new ConvexError(`MightPulse has no complete numbers for kingdom ${kid} right now. Nothing was saved. Try again later.`);
     kingdoms.push({
       kid,
       name: asString(card.name).trim().slice(0, 60) || undefined,
       power,
       mystic,
-      top10: average(scores.slice(0, 10)),
-      top20: average(scores),
+      top20Total: total(scores.slice(0, 20)),
+      top100Total: total(scores),
     });
     if (kingdoms.length % 4 === 0) await onProgress(kingdoms.length);
   }

@@ -34,9 +34,12 @@ export const kingdomScores = v.array(
     // Total power of the kingdom, and the Mystic Trial total of its top 100.
     power: v.number(),
     mystic: v.number(),
-    // Average migrant score of its 10 and 20 strongest governors.
-    top10: v.number(),
-    top20: v.number(),
+    // Migrant scores of its 20 and 100 strongest governors, added up.
+    top20Total: v.optional(v.number()),
+    top100Total: v.optional(v.number()),
+    // Only in the first snapshots, which saved averages of the top 10 and top 20 instead of totals.
+    top10: v.optional(v.number()),
+    top20: v.optional(v.number()),
   }),
 );
 
